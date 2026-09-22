@@ -1,0 +1,57 @@
+PART 1  Exact asymptotic threshold and overhead coefficient
+    [ok ] η_s a_s − η_t a_t = (μ/V)(a_s/u_s − a_t/u_t): 1/16 == 1/16
+    [ok ] old coefficient μ/V·(u_s a_s − u_t a_t) is DIFFERENT (wrong)
+    [ok ] Δη = 1/8 (= 1/8)
+    [ok ] numerator Δh + overhead = 17/16 (= 17/16)
+    [ok ] D* = 17/2 (= 17/2)
+
+PART 2  Direction: D* = c/Δη is antitone in Δη
+    [ok ] larger gap ⇒ smaller c/Δη: ['70/3', '35/3', '35/6']
+    [ok ] D* increasing in u_t: ['1547/110', '157/10', '177/10']  (=> falls when u_t falls)
+
+PART 3  Waste is NOT convex (Lemma: corrected)
+    [ok ] W(a)=1/5 W(b)=7/10 W(mid)=19/20
+    [ok ] midpoint 19/20 > mean 9/20  ⇒ NOT convex
+    [ok ] Next-Fit bins (3/5,3/5,3/5) = 3
+    [ok ] …but volume bound ⌈S/V⌉ = ⌈1.8⌉ = 2 ⇒ prefix characterisation FALSE
+
+PART 4  Finite-sample convex-order counterexamples (exact two-box waste)
+    [ok ] Ex1: E_F W=4/5  E_G W=11/20
+    [ok ] Ex1 waste DECREASES ((Fraction(4, 5), Fraction(11, 20)))
+    [ok ] Ex2: E_F W=0  E_G W=1/4
+    [ok ] Ex2 waste INCREASES ((Fraction(0, 1), Fraction(1, 4)))  <-- the sign v2 got wrong
+    [ok ] Ex1 equal means (F≤cx G by Jensen)
+    [ok ] Ex2 equal means (F≤cx G by Jensen)
+
+PART 5  Asymptotic D* under the fixed-u_s surrogate: exact NF rates
+    [ok ] Ex1 F: η_t=1  u_t=3/5
+    [ok ] Ex1 G: η_t=5/6  u_t=18/25
+    [ok ] Ex1 D*: 3 → 6  (D* INCREASES)  <-- audited repair
+    [ok ] Ex1 threshold rises with variability
+    [ok ] Ex2 F: η_t=1/2  u_t=4/5
+    [ok ] Ex2 G: η_t=895/1774  u_t=3548/4475
+    [ok ] Ex2 F: D*=18 (= 18)
+    [ok ] Ex2 G: D*=15966/959 (= 15966/959 ≈ 16.649)
+    [ok ] Ex2 threshold FALLS with variability
+    [ok ] D* moves BOTH ways under convex order (surrogate)
+
+PART 6  Uniform family numerics and the tiling discontinuity
+    a       bins        u_t       norm.D* = 1/(1/u_t-1)  [u_s=1]
+    0.15   116129     0.8603    6.159
+    0.2    117976     0.8465    5.517
+    0.25   119568     0.8371    5.137
+    [ok ] NF bin count invariant for a>0 (57823) => no 1-e^-rho-style divergence
+    [ok ] …and strictly exceeds the deterministic a=0 count 50000 (tiling discontinuity)
+
+PART 7  Exponential renewal equation: solution and its true range
+    [ok ] λ=2: E=2.194528 (>V)
+    [ok ] λ=2 exceeds capacity
+    [ok ] λ=1,0.5 give 0.7183,0.2974 (<V) ⇒ 'can exceed', not 'always'
+    [ok ] crossing x* = lambda*V ≤ 1.256431209 (≈1.256431209); E>V iff lambda*V > x*
+    [ok ] with rho=lambda V/2 the crossing is rho*>0.6282156 (E>V iff rho>rho*)
+
+PART 8  Finite-X error: rounding O(1/X) but the stochastic term is Θ(X^{-1/2})
+    sd(N/n) = ['0.02512469', '0.01251562', '0.00625195', '0.00312524']
+    [ok ] sd(N/n) halves when n×4 ⇒ Θ(X^{-1/2}), NOT O(1/X)
+
+RESULT: ALL ASSERTIONS PASS
