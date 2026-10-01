@@ -58,6 +58,8 @@ export PATH="$HOME/.elan/bin:$PATH"
 ./gate.sh                                       # -> PASS (6 theorems, standard axioms only)
 ```
 
+`scratch/Satisfiable.lean` gives, for every theorem with hypotheses, a Lean-checked example showing the hypotheses can all be met (compile with `lake env lean scratch/Satisfiable.lean`).
+
 ## Audit history
 
 The note was refined through independent adversarial audits (different vendors, separate implementations, verification by code rather than recall):
