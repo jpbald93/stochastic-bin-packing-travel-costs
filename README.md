@@ -1,71 +1,42 @@
 # Stochastic Bin Packing with Travel Costs — reproduction package
 
-Source and verification package for the note
+Source and verification package for the paper
 
-> **Stochastic Bin Packing with Travel Costs: The Exact Policy Threshold and Why Convex-Order Monotonicity Fails** — Josh Bald, v3, September 2026.
+> **Stochastic bin packing with travel costs: a distance threshold that spread does not determine** — Josh Bald, December 2026 (revision r7, 9 pp).
 
-The note gives the exact asymptotic distance threshold `D* = c / Δη` at which a mover should switch from *tossing* (fast handling, poor packing) to *stacking* (slow handling, good packing), and then shows that the natural **convex-order** conjecture — that `D*` is monotone in box-size variability — is **false**, with exact counterexamples in both directions. The obstruction is that convex order controls a distribution's *spread* but not its *tileability*.
+A mover loads boxes of random volume into trucks and drives each load a distance `D`. Tossing (Next-Fit) and stacking (optimal packing) have trip rates determined by the box-size distribution `F`. Whenever `Δη > 0` and `B > a_t Δη`, the policies switch at a critical distance `D*(F)`, affine in `1/Δη(F)`. The paper gives:
+
+1. bounds on `Δη` that hold for every distribution, in terms of the mean and the largest box, and hence one-sided bounds on `D*`;
+2. mean-preserving spreads in both directions under which `D*` moves — convex-order spread does not determine its direction — with both trip rates for each of four distributions computed exactly (gap `3/40 → 1/529` down, `13/396 → 37/708` up);
+3. a class of atomless distributions symmetric about half the truck capacity and supported on the middle third on which the Next-Fit trip rate is the constant `2/(1+cot(1/2)) ≈ 0.7066`, the optimal rate is `1/2`, and `D*` is distribution-free.
 
 ## Layout
 
 ```
-paper/stochastic_bin_packing.tex        manuscript (LaTeX)
-paper/stochastic_bin_packing.pdf        compiled manuscript
-code/verify_binpacking.py               verification driver (exact rational arithmetic)
-code/verify_output.txt                  saved driver output
-lean/ExpBinpacking.lean                 Lean 4 project root
-lean/ExpBinpacking/Basic.lean           the six kernel-checked theorems
-lean/ExpBinpacking/Check.lean           #print axioms audit
-lean/gate.sh                            verification gate
-lean/lakefile.toml, lake-manifest.json, lean-toolchain
-reports/AUDIT_astra_stochastic_bin_packing_v3.md   independent audit (vendor A)
-reports/AUDIT_fable_stochastic_bin_packing_v3.md   independent audit (vendor B)
+paper/stochastic_bin_packing.tex    manuscript (LaTeX source, revision r7)
+paper/stochastic_bin_packing.pdf    compiled manuscript
+code/verify_bin_packing.py          verification script
+code/verify_output.txt              saved output of the script (ALL CHECKS PASSED)
+reviews/                            four-family referee reports, rounds r1-r5, and REVIEW_TRIAGE.md
+archive/v3/                         superseded September 2026 v3 note: text, driver, Lean 4 development, both v3 audits
+LICENSE                             MIT licence (code)
+LICENSE-CC-BY-4.0.txt               CC BY 4.0 licence (paper and text)
 ```
-
-## What the driver proves (and asserts)
-
-`code/verify_binpacking.py` regenerates every numeral in the paper and **asserts every claimed sign**, so a reversed direction fails loudly rather than printing as true text. It covers:
-
-1. the exact threshold algebra and the overhead coefficient `a_s/u_s − a_t/u_t`;
-2. the direction `D* = c/Δη` (and that `D*` *increases* in `u_t`, hence falls when utilisation falls);
-3. the non-convexity of Next-Fit/optimal waste, and the false prefix characterisation;
-4. two **exact finite-sample** convex-order counterexamples (waste `4/5 → 11/20` down; `0 → 1/4` up);
-5. the **exact both-ways asymptotic** computation under a declared fixed-`u_s` surrogate, via the exact Next-Fit load-state Markov chain (`D*`: `3 → 6` up; `18 → 15966/959` down);
-6. the uniform-family numerics and the **tiling discontinuity** (bin count invariant for every `a>0`; only `a=0` differs);
-7. the exponential solution and its true range (`E > V ⟺ λV > x*`, `x* ≈ 1.2564312`, root of `eˣ = 1+2x`);
-8. the finite-`X` error decomposition (rounding `O(1/X)` vs stochastic `Θ(X^{-1/2})`).
-
-## Evidence tiers
-
-- **Kernel-checked (Lean 4):** the threshold algebra and the overhead identity — six theorems (`threshold_iff`, `phi_zero`, `phi_strictAnti`, `dstar_pos`, `dstar_antitone`, `overhead_identity`), standard axioms only (`propext`, `Classical.choice`, `Quot.sound`).
-- **Exact rational computation:** the counterexamples, the Next-Fit rates, and the surrogate thresholds.
-- **Monte Carlo (labelled in the paper):** the uniform-family table only.
-- The probabilistic/convex-order content is **not** formalised; the paper says so explicitly.
 
 ## Reproduce
 
 ```bash
-# driver (exact; asserts every sign)
-cd code && python3 verify_binpacking.py        # -> RESULT: ALL ASSERTIONS PASS
-
-# manuscript
-cd paper && pdflatex stochastic_bin_packing.tex   # run 3×
-
-# Lean gate (source-only repo: fetch the shared Mathlib cache first)
-cd lean
-mkdir -p .lake && ln -sfn /path/to/mathlib-checkout/.lake/packages .lake/packages  # or: lake exe cache get
-export PATH="$HOME/.elan/bin:$PATH"
-./gate.sh                                       # -> PASS (6 theorems, standard axioms only)
+cd code && python3 verify_bin_packing.py     # -> ALL CHECKS PASSED
+cd paper && pdflatex stochastic_bin_packing.tex   # run 3x
 ```
 
-`scratch/Satisfiable.lean` gives, for every theorem with hypotheses, a Lean-checked example showing the hypotheses can all be met (compile with `lake env lean scratch/Satisfiable.lean`).
+The script prints the interpreter and library versions (Python 3.12, NumPy 2.4.3, SciPy 1.17.1 in the run reported in the paper) and whether assertions are enabled; run it without `-O`.
 
-## Audit history
+## What the script checks
 
-The note was refined through independent adversarial audits (different vendors, separate implementations, verification by code rather than recall):
+`code/verify_bin_packing.py` checks, in exact rational arithmetic: the Next-Fit rates of the four distributions of Table 1 and the stationary vectors of their load chains; the configuration-LP optima (exact dual vertex enumeration for two-size laws, cross-checked by a floating-point LP to about `1e-17`); the two convex-order relations by the put-function test; the gap quotients; the closed-form decimals of Theorem 8 to the stated tolerances. The Next-Fit constant of Theorem 8 is corroborated by a simulation on raw volumes for three members of the class (2·10⁶ boxes each, seed 3, tolerance `1e-3` and five times the batch-means standard error). The paper's Reproducibility paragraph lists exactly what the script does not check: the optimal-rate identity of Theorem 8 (it never packs boxes), the closed forms and the stationary density, and the remaining numbered results. All numbered results are proved in the text; the script is a corroboration of the numbers only. There is no Lean formalisation of any result of this paper.
 
-- v1 → **MAJOR REVISION** (headline monotonicity stated backwards; central convexity lemma false).
-- v2 → **MAJOR / MINOR REVISION** (two vendors; a mislabelled counterexample).
-- v3 → **MINOR REVISION** (two vendors converging on the same two prose defects, since repaired): the exponential-example condition and a dropped `μ/V` factor in a proof parenthetical. Both auditors confirmed the repaired counterexamples and the exact `D*` computation independently.
+## Revision history
 
-Reports are in `reports/`.
+- **December 2026, revision r7** — current text. Rewritten paper, new verification script. Five concurrent full-remit review rounds by four independent review families (reports and dispositions in `reviews/`); no mathematical error was found after the corrections of rounds 1–4, and every number was re-derived independently. Editorial r7: title date "December 2026", AI-use statement in the house wording.
+- **September 2026, v3** — superseded note and its materials are kept under `archive/v3/`: the v3 text and driver, a six-theorem Lean 4 development of the threshold algebra, and two independent audits. They document the earlier note only and are not part of the current paper.

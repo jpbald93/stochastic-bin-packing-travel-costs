@@ -1,433 +1,573 @@
 \documentclass[11pt]{article}
-\usepackage[margin=1in]{geometry}
-\usepackage{amsmath,amssymb,amsthm}
+\usepackage[a4paper,margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
 \usepackage{booktabs}
-\usepackage{xcolor}
-\usepackage{hyperref}
-\usepackage{xurl}
-\hypersetup{colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue}
-\usepackage[htt]{hyphenat}
-\hyphenation{}
-\sloppy
+\usepackage[hidelinks]{hyperref}
 
-\theoremstyle{plain}
 \newtheorem{theorem}{Theorem}
-\newtheorem{proposition}[theorem]{Proposition}
 \newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
 \newtheorem{corollary}[theorem]{Corollary}
-\theoremstyle{definition}
-\newtheorem{definition}[theorem]{Definition}
 \theoremstyle{remark}
 \newtheorem{remark}[theorem]{Remark}
 
-\newcommand{\R}{\mathbb{R}}
 \newcommand{\E}{\mathbb{E}}
-\newcommand{\cv}{\mathrm{cv}}
-\newcommand{\dd}{\,\mathrm{d}}
-\newcommand{\Vt}{V_{\text{truck}}}
+\renewcommand{\P}{\mathbb{P}}
+\newcommand{\NF}{\mathrm{NF}}
+\newcommand{\OPT}{\mathrm{OPT}}
+\newcommand{\cx}{\le_{\mathrm{cx}}}
+\newcommand{\etat}{\eta_{\mathrm t}}
+\newcommand{\etas}{\eta_{\mathrm s}}
+\newcommand{\Deta}{\Delta\eta}
+\newcommand{\half}{\tfrac12}
 
-\title{\bf Stochastic Bin Packing with Travel Costs:\\
-The Exact Policy Threshold and Why Convex-Order Monotonicity Fails}
-\author{Josh Bald\\ \small Independent Researcher\\ \small jpbald93@gmail.com}
-\date{September 2026 \quad (v3, corrected)}
+\title{Stochastic bin packing with travel costs:\\ a distance threshold that spread does not determine}
+\author{Josh Bald\\ \small Independent Researcher\\ \small \texttt{jpbald93@gmail.com}}
+\date{December 2026}
 
 \begin{document}
 \maketitle
 
 \begin{abstract}
-A moving company loading a truck chooses between \emph{stacking} (high
-utilisation, high handling time) and \emph{tossing} (lower utilisation, lower
-handling time); the better policy depends on the travel distance $D$ through a
-critical threshold $D^{*}$. We give the \emph{exact} asymptotic threshold for
-i.i.d.\ box volumes and clarify the model's overhead coefficient. We then examine
-the natural conjecture that $D^{*}$ is monotone in box-size variability. We show
-that $D^{*}=c/\Delta\eta$ is \emph{antitone} in the trip-rate gap $\Delta\eta$
-(so $D^{*}$ falls whenever tossing utilisation falls), which fixes the direction
-of the effect. However, we prove that the stronger convex-order statement used
-in an earlier draft is \emph{false}: there are pairs $F\le_{\cv}G$ of equal-mean
-distributions for which $D^{*}$ moves \emph{both} ways --- we give exact
-finite-sample counterexamples and an exact computation under an explicit
-fixed-stacking-utilisation surrogate. The obstruction is that convex order
-controls the spread of a distribution but not its \emph{tileability}, and the
-waste function is not convex. The contribution is a correct threshold formula
-together with a certified negative result delimiting the convex-order template.
-The threshold algebra and the overhead identity are kernel-checked in Lean~4
-(Appendix~\ref{app:lean}); the probabilistic and convex-order statements are
-established by exact rational computation, not formalised.
+A mover loads boxes of random volume into trucks and drives each load a distance $D$. In the limiting
+per-box comparison of the regime we study, loading carefully
+(\emph{stacking}) uses no more truckloads but carries a higher non-travel cost per box (handling plus
+truckload overhead) than loading in arrival order (\emph{tossing}). We
+model tossing by Next-Fit and stacking by optimal packing, so that both trip rates are determined by the
+box-size distribution $F$. Whenever $\Deta>0$ and $B>a_{\mathrm t}\Deta$ (the notation is
+defined in Section~2), the policies switch, asymptotically as the number of boxes grows, at a critical
+distance $D^{*}(F)$, which is affine in $1/\Deta(F)$ for fixed $B$, $a_{\mathrm t}$ and $v$, where
+$\Deta(F)$ is the gap between the two trip rates.
+We give three results.
+(i)~Bounds on $\Deta$ that hold for every distribution, in terms of the mean and the largest box, and hence
+one-sided bounds on $D^{*}$.
+(ii)~With $h_{\mathrm s}-h_{\mathrm t}$ affine and $B>0$, making box sizes more variable in the convex
+order does not determine the direction in which $D^{*}$ moves: we exhibit two mean-preserving spreads,
+with both trip rates for each of four distributions computed exactly, under which the gap falls from
+$3/40$ to $1/529$ and rises from $13/396$ to $37/708$.
+(iii)~For every continuous (atomless) distribution symmetric about half the truck capacity and supported
+on the middle third, the Next-Fit trip rate is the same constant $2/(1+\cot\half)\approx 0.7066$ trips per box and
+the optimal trip rate is $\half$, so with $h_{\mathrm s}-h_{\mathrm t}$ affine $D^{*}$ does not depend on
+the distribution at all within this class.
 \end{abstract}
 
 \section{Introduction}
 
-\paragraph{The mover problem.} A moving company loads $X$ boxes of random volume
-$V_1,\dots,V_X$ into a truck of capacity $\Vt$, over a one-way distance $D$. Two
-policies are available: \emph{stacking} ($s$), which achieves high utilisation
-$u_s$ but costs more handling time $h_s$ per box, and \emph{tossing} ($t$), which
-is faster to handle ($h_t<h_s$) but packs less efficiently ($u_t<u_s$). Which
-policy minimises total time depends on $D$: long trips reward fewer trips
-(stacking), short trips reward fast handling (tossing). The switch point is a
-critical distance $D^{*}$.
+A moving company has $X$ boxes with volumes $V_1,\dots,V_X$ to carry a one-way distance $D$ in trucks of
+capacity $C$. Two loading policies are available. \emph{Tossing} puts each box into the current truck if it fits
+and otherwise sends the truck off and starts a new one; this is the Next-Fit rule. \emph{Stacking} plans the
+loads so that as few trucks as possible are used. In the regime $\Deta>0$ and $B>a_{\mathrm t}\Deta$ of
+Section~2, in the limiting per-box comparison, stacking uses fewer truckloads and has the higher
+non-travel cost per box (handling plus truckload overhead), so stacking wins on long hauls and tossing on
+short ones. This paper makes the switch point precise and asks how it depends on the variability of the
+box sizes.
 
-\paragraph{What this note does.} We give the exact asymptotic threshold
-(Theorem~\ref{thm:thr}) and settle how $D^{*}$ responds to box-size variability.
-An earlier draft proposed a convex-order ``template'' concluding that $D^{*}$
-\emph{increases} with the coefficient of variation. That conclusion is wrong in
-two ways: (i) its direction is reversed --- the correct effect is that $D^{*}$
-\emph{decreases} when tossing utilisation decreases (Proposition~\ref{prop:dir});
-and (ii) the underlying convex-order monotonicity is not merely unproven but
-\emph{false} (Theorem~\ref{thm:neg} and Proposition~\ref{prop:surr}). We give
-exact counterexamples in both directions and explain why: the waste function is
-not convex (\S\ref{sec:convex}), and its expectation is not monotone in the
-convex order because different equal-mean distributions ``tile'' a truck very
-differently.
+A natural conjecture is that more variable boxes always favour stacking, because irregular boxes waste
+more space when tossed. The usual way to formalise ``more variable'' is the convex order~\cite{MS,SS}.
+We show that neither direction holds: a mean-preserving spread can decrease the gap $\Deta$ (pair~$A$ of
+Theorem~\ref{thm:cx}) and can increase it (pair~$B$), so under affine or volume-independent handling with
+$B>0$ the threshold $D^{*}$ can move either way (Corollary~\ref{cor:dir}). In the atomic examples below,
+the reason is that the convex order measures how spread out a distribution is,
+whereas packing waste depends on which combinations of sizes fill a truck exactly, and a mean-preserving
+spread can either create or destroy such combinations. In contrast, the mean handling difference $\Delta h$
+is ordered by the convex order whenever $h_{\mathrm s}-h_{\mathrm t}$ is convex or concave
+(Proposition~\ref{prop:num}); note that the term $\etas(a_{\mathrm s}-a_{\mathrm t})$ in $B$ is a packing
+term, which the convex order does not order. We also identify a class of distributions on which both trip
+rates, and hence the threshold under affine or volume-independent handling, are exactly constant
+(Theorem~\ref{thm:class}, Corollary~\ref{cor:class}), and give bounds valid for all distributions
+(Proposition~\ref{prop:bounds}).
 
-\paragraph{Related work.} Probabilistic bin packing is surveyed in
-\cite{Coffman2013}; the $\Theta(\sqrt n)$ expected waste of optimal packing is due
-to \cite{RheeTalagrand1993}. Renewal-reward analyses of Next-Fit underlie our
-utilisation discussion \cite{Coffman2013,Ross2019}. Convex order and variability
-orders are treated in \cite{MullerStoyan2002,ShakedShanthikumar2007}; majorisation
-and Schur-convexity in \cite{MarshallOlkinArnold2011}. Algorithm selection by
-instance features is surveyed in \cite{Smith2018}; learning-augmented packing in
-\cite{Angelopoulos2023}.
+\paragraph{Related work.}
+The probabilistic analysis of Next-Fit goes back to Coffman, So, Hofri and Yao~\cite{CSHY}, who treat
+sizes uniform on $(0,1)$; see also Karmarkar~\cite{Kar} and Hofri~\cite{Hof}, and the survey~\cite{Cof13}.
+For uniform sizes on $(0,1)$ the optimal packing wastes only $O(\sqrt n)$ in expectation~\cite{Lue}. The
+proof of Theorem~\ref{thm:class} follows the Markov-chain method of~\cite{CSHY}. We make no priority claim
+for the constant $2/(1+\cot\half)$ or for the rank reduction, and do not attempt a full comparison with
+the Next-Fit analyses~\cite{CSHY,Hof,Kar}; the optimal-rate fact $\etas=\half$ for laws symmetric about
+$C/2$ is standard (a matching argument; ours is self-contained and needs only symmetry and atomlessness).
+Stochastic orders are treated in~\cite{MS,SS}.
 
-\section{Model}
+\section{Model and threshold}
 
-Boxes $V_1,V_2,\dots$ are i.i.d.\ from $F$ with mean $\mu$, finite variance, and
-support in $[V_{\min},V_{\max}]$, $\Vt>V_{\max}$ (so every box fits alone).
-Utilisations satisfy $0<u_t<u_s<1$; handling times $h_s>h_t>0$ and overheads
-$a_s,a_t\ge0$ are \emph{volume-independent} (this last assumption is
-load-bearing). Let $S_X=\sum_{i\le X}V_i$ and
+Box volumes $V_1,V_2,\dots$ are independent with common distribution $F$ on $(0,C]$ and mean $\mu$.
+For a finite sequence $\sigma$ of volumes, $\NF(\sigma)$ is the number of trucks Next-Fit uses and
+$\OPT(\sigma)$ the minimum number of trucks into which $\sigma$ can be partitioned. Write
+$N_{\mathrm t}(X)=\NF(V_1,\dots,V_X)$ and $N_{\mathrm s}(X)=\OPT(V_1,\dots,V_X)$.
+
+Policy $m\in\{\mathrm s,\mathrm t\}$ spends $h_m(V_i)$ seconds handling box $i$, where
+$h_m\colon(0,C]\to[0,\infty)$ is measurable with $\bar h_m:=\E\,h_m(V_1)<\infty$, and $a_m\ge 0$
+seconds of overhead per truckload. With $D$ in kilometres and average speed $v$ in km/h, the $2N_m-1$
+legs of the job take $3600D/v$ seconds each, so the total time is
 \[
-  N_m(X)=\Bigl\lceil \frac{S_X}{u_m \Vt}\Bigr\rceil,
-  \qquad
-  T_m(X,D)=\frac{2N_m(X)-1}{v/3600}\,D + X h_m + N_m(X)\,a_m ,
+T_m(X,D)=\bigl(2N_m(X)-1\bigr)\frac{3600\,D}{v}+\sum_{i=1}^{X}h_m(V_i)+a_m\,N_m(X).
 \]
-where $v$ is the average speed (km/h) and $v/3600$ converts to km/s. Tossing
-corresponds to Next-Fit packing; stacking to near-optimal packing.
 
-\section{The exact asymptotic threshold}
-
-\begin{theorem}[Asymptotic threshold rule]\label{thm:thr}
-Let $\eta_m := \mu/(u_m \Vt)$ and $\Delta\eta := \eta_t-\eta_s>0$. Then, almost
-surely as $X\to\infty$,
-\[
-  \frac{T_s(X,D)-T_t(X,D)}{X} \longrightarrow \phi(D)
-   = -\frac{7200\,D}{v}\,\Delta\eta
-     + \Delta h + \frac{\mu}{\Vt}\Bigl(\frac{a_s}{u_s}-\frac{a_t}{u_t}\Bigr),
-\]
-with $\Delta h := h_s-h_t$. Hence stacking is \emph{strictly} asymptotically
-better iff $\phi(D)<0$; the critical distance is
-\[
-  D^{*} = \frac{v}{7200}\cdot
-    \frac{\Delta h + \frac{\mu}{\Vt}\bigl(\frac{a_s}{u_s}-\frac{a_t}{u_t}\bigr)}{\Delta\eta}.
-\]
-\end{theorem}
-\begin{proof}
-By the strong law, $S_X/X\to\mu$ a.s., so $N_m(X)/X\to\mu/(u_m\Vt)
-=\eta_m$ and $(2N_m(X)-1)/X\to2\eta_m$. Dividing $T_m$ by $X$ and taking limits
-gives $T_m/X\to 7200\,\eta_m D/v + h_m + \eta_m a_m$; subtracting the two
-policies and using $\eta_s a_s-\eta_t a_t = (\mu/\Vt)(a_s/u_s-a_t/u_t)$
-yields $\phi$. Solving $\phi(D)=0$ gives $D^{*}$.
-\end{proof}
-
-\begin{remark}[Ties and the physical domain]\label{rem:tie}
-At $\phi(D)=0$ the two policies have equal limiting rate, so ``strictly
-asymptotically better'' is the correct reading. Also $D^{*}$ is a genuine
-positive threshold only when the numerator
-$\Delta h+\frac{\mu}{\Vt}(a_s/u_s-a_t/u_t)>0$; otherwise one policy dominates at
-all $D\ge0$.
-\end{remark}
-
-\begin{remark}[Overhead coefficient]\label{rem:adj}
-Because $\eta_m=\mu/(u_m\Vt)$, the overhead term is
-$\eta_s a_s-\eta_t a_t=(\mu/\Vt)(a_s/u_s-a_t/u_t)$ --- note the \emph{division}
-by $u_m$. An earlier draft wrote this as ``$u_s a_s-u_t a_t$,'' which is
-inconsistent with $\eta_m a_m$; the correct coefficient is $a_s/u_s-a_t/u_t$.
-(The identity $\eta_sa_s-\eta_t a_t=(\mu/\Vt)(a_s/u_s-a_t/u_t)$ is kernel-checked,
-Appendix~\ref{app:lean}.)
-\end{remark}
-
-\section{Monotonicity in the trip-rate gap}
-
-\begin{proposition}[Direction]\label{prop:dir}
-Write $D^{*}=c/\Delta\eta$ with $c=\frac{v}{7200}\bigl(\Delta h+
-\frac{\mu}{\Vt}(a_s/u_s-a_t/u_t)\bigr)$. If $c>0$ then $D^{*}$ is strictly
-\emph{decreasing} in $\Delta\eta$: for $0<\Delta\eta_F\le\Delta\eta_G$,
-$D^{*}(G)\le D^{*}(F)$. Since
-$\Delta\eta=(\mu/\Vt)(1/u_t-1/u_s)$ is increasing in $1/u_t$, $D^{*}$
-\emph{falls} with any change that lowers tossing utilisation $u_t$
-(holding all other parameters fixed).
-\end{proposition}
-\begin{proof}
-$c/\Delta\eta$ is antitone on $\Delta\eta>0$. (When overheads are present, $c$
-itself depends on $u_t$ through $\mu a_t/(\Vt u_t)$; the full expression is
-$D^{*}=\frac{v}{7200}\cdot\frac{\Delta h+\frac{\mu}{\Vt}(a_s/u_s-a_t/u_t)}{\frac{\mu}{\Vt}(u_t^{-1}-u_s^{-1})}$,
-which is \emph{increasing} in $u_t$ on the positive-numerator region --- so it
-falls exactly when $u_t$ falls, as claimed. The driver checks this exactly.)
-\end{proof}
-
-\begin{remark}
-This corrects the direction of the earlier draft, whose own proof concluded
-$\Delta\eta(G)\ge\Delta\eta(F)$ and then (inconsistently) that $D^{*}(F)\le D^{*}(G)$.
-Combining $\Delta\eta(G)\ge\Delta\eta(F)$ with $D^{*}=c/\Delta\eta$ gives
-$D^{*}(G)\le D^{*}(F)$: the threshold \emph{decreases}. Intuition agrees:
-variability wastes more under tossing, so stacking is preferred at \emph{shorter}
-distances.
-\end{remark}
-
-\section{The convex-order template fails}\label{sec:fail}
-
-The natural next step is to relate variability to $\Delta\eta$ via the
-\emph{convex order}: if $F\le_{\cv}G$ (equal means, $G$ ``more variable''), does
-$u_t$ decrease, hence $\Delta\eta$ increase, hence $D^{*}$ decrease? The earlier
-draft asserted this via a chain of convexity and Schur-convexity lemmas. Those
-lemmas are false.
-
-\begin{lemma}[Waste is not convex; corrected]\label{lem:noconvex}
-For fixed volumes, the waste $W(v)=\Vt N(v)-\sum_i v_i$ under Next-Fit is
-\emph{not} jointly convex (nor is the optimal waste). The characterisation
-``$N=\min\{m:\sum_{i\le k}v_i\le m\Vt\ \forall k\}$'' is false: for
-$\Vt=1$ and $v=(0.6,0.6,0.6)$, Next-Fit uses $3$ bins but the constraints admit
-$m=2$.
+\begin{lemma}[Trip rates]\label{lem:rates}
+There are constants $\etat(F)\ge\etas(F)\ge\mu/C$ such that, almost surely,
+$N_{\mathrm t}(X)/X\to\etat(F)$ and $N_{\mathrm s}(X)/X\to\etas(F)$ as $X\to\infty$.
 \end{lemma}
-\begin{proof}[Counterexample to convexity]
-With $\Vt=1$, $W(0.4,0.4)=\tfrac15$ and $W(0.9,0.4)=\tfrac7{10}$, but the
-midpoint $(0.65,0.4)$ has $W=\tfrac{19}{20}>\tfrac12(\tfrac15+\tfrac7{10})=\tfrac9{20}$,
-violating the midpoint inequality for convexity. (Exact; the same holds for
-First-Fit, Best-Fit and optimal packing --- the waste jumps \emph{up} across a bin
-boundary, and convex functions cannot jump up.)
-\end{proof}
 
-\begin{theorem}[Finite-sample convex-order monotonicity is false]\label{thm:neg}
-There exist equal-mean distributions $F\le_{\cv}G$ for which the expected
-two-box Next-Fit waste $\E[W]$ \emph{decreases}, and others for which it
-\emph{increases}.
-\end{theorem}
-\begin{proof}[Exact counterexamples]
-\emph{(Decrease.)} Let $F=\delta_{3/5}$ and
-$G_1=\tfrac12\delta_{2/5}+\tfrac12\delta_{4/5}$ (both mean $3/5$, and $F$ is the
-point mass at the mean of $G_1$, so $F\le_{\cv}G_1$ by Jensen). For two
-independent boxes, $\E_F[W]=4/5$ but $\E_{G_1}[W]=11/20<4/5$: the waste
-\emph{falls} under the convex-order increase.
-\emph{(Increase.)} Let $F=\delta_{1/2}$ and
-$G_2=\tfrac12\delta_{3/10}+\tfrac12\delta_{7/10}$ (both mean $1/2$, again
-$F\le_{\cv}G_2$). Then $\E_F[W]=0$ but $\E_{G_2}[W]=1/4$: here the waste
-\emph{rises}. (All values exact; verified in the driver.)
-\end{proof}
-
-The finite-sample functional is not the quantity that governs the threshold,
-however: $D^{*}$ depends on the asymptotic trip rates $\eta_m$, not on a
-two-box expectation. The following makes the asymptotics explicit under an
-idealised surrogate in which the stacking utilisation $u_s$ is held fixed and
-the tossing utilisation $u_t$ is the exact Next-Fit utilisation of the
-distribution. Under this explicitly stated surrogate, $D^{*}$ also moves both
-ways.
-
-\begin{proposition}[Asymptotic $D^{*}$ is not monotone in convex order]\label{prop:surr}
-Fix $u_s=\tfrac9{10}$, $\Vt=1$, $a_s=a_t=0$, $v/7200=\Delta h=1$, so that
-$D^{*}=1/\Delta\eta$ with $\Delta\eta=\mu\,(1/u_t-1/u_s)$ and $u_t$ the exact
-asymptotic Next-Fit utilisation.
-\begin{enumerate}
-\item[(i)] For $F=\delta_{3/5}\le_{\cv}G_1=\tfrac12\delta_{2/5}+\tfrac12\delta_{4/5}$:
-$u_t(F)=3/5$, $u_t(G_1)=18/25$, and $D^{*}$ \emph{increases} from $3$ to $6$.
-\item[(ii)] For $F=\delta_{2/5}\le_{\cv}G_3=\tfrac12\delta_{1/10}+\tfrac12\delta_{7/10}$
-(a different pair from Theorem~\ref{thm:neg}'s $G_2$, with a different mean):
-$u_t(F)=4/5$, $u_t(G_3)=3548/4475$, and $D^{*}$ \emph{decreases} from $18$ to
-$15966/959\approx16.65$.
-\end{enumerate}
-Hence convex-order variability alone cannot determine the direction of $D^{*}$.
-\end{proposition}
 \begin{proof}
-The convex order holds in each case because $F$ is the point mass at the mean of
-the other distribution (Jensen). The Next-Fit utilisations are exact asymptotic
-rates obtained from the finite load-state Markov chain of Next-Fit (the driver
-computes them in rational arithmetic); e.g.\ for $G_1$ the states $2/5,4/5$ have
-stationary probabilities $1/3,2/3$, giving $\eta_t=5/6$ and $u_t=\mu/(\eta_t\Vt)=18/25$,
-and $\Delta\eta$ follows by substitution. All four utilisations are $<u_s=9/10$,
-so the surrogate is admissible. Numerically, (i): $3\to6$; (ii): $18\to16.649$.
+$\OPT$ is subadditive under concatenation: $\OPT(\sigma\sigma')\le\OPT(\sigma)+\OPT(\sigma')$
+(with $\NF(\emptyset)=\OPT(\emptyset)=0$). For Next-Fit we show
+\begin{equation}\label{eq:nf}
+\NF(\sigma)+\NF(\sigma')-1\;\le\;\NF(\sigma\sigma')\;\le\;\NF(\sigma)+\NF(\sigma').
+\end{equation}
+Let $\sigma'=(x_1,\dots,x_n)$ be non-empty and let $g(i)$ be the largest $j\ge i$ with
+$x_{i+1}+\dots+x_j\le C$ (so $g(n)=n$ and $g$ is non-decreasing). Next-Fit from an empty truck closes its
+trucks after items $b_1<b_2<\cdots<b_K$, where $b_0=0$, $b_k=g(b_{k-1})$ and $K$ is the first index with
+$b_K=n$ (set $b_k=n$ for $k\ge K$). If the first truck is already partly full (the case of an empty
+$\sigma$ is immediate), it takes the items up to some $c_0\in[b_0,b_1]$, and the new trucks close after
+$c_k=g(c_{k-1})$; let $K'$ be the first index with $c_{K'}=n$. Monotonicity of $g$ gives
+$b_k\le c_k\le b_{k+1}$ whenever $c_k$ is defined, hence $K'\in\{K-1,K\}$: the number of new trucks
+differs from $\NF(\sigma')$ by at most one, and never exceeds it. This proves~\eqref{eq:nf}; the lower
+bound is stated for completeness and is not needed below.
+
+Both families $\NF(V_{j+1},\dots,V_k)$ and $\OPT(V_{j+1},\dots,V_k)$ are therefore stationary,
+subadditive, bounded by $k-j$ and nonnegative (so integrable, and $N_m\ge0$ gives Kingman's lower
+integrability condition), and Kingman's subadditive ergodic theorem~\cite{Kin} gives almost sure
+convergence of $N_m(X)/X$ to a limit, which is constant because the sequence is i.i.d. Finally
+$\OPT\le\NF$ gives $\etas\le\etat$, and $C\,N_{\mathrm s}(X)\ge V_1+\dots+V_X$ gives $\etas\ge\mu/C$.
 \end{proof}
 
-\begin{remark}[Why --- tileability]
-Convex order controls the \emph{spread} of a distribution but not its
-\emph{tileability}. In (i) the spread-out $G_1$ tiles \emph{better} than the
-atom $\delta_{3/5}$: two $0.4$-boxes share a bin whereas two $0.6$-boxes cannot,
-so $u_t$ \emph{rises} and the threshold rises. In (ii) the spread of $G_3$
-instead pushes many bins to the awkward $0.1/0.7$ split, lowering $u_t$ and the
-threshold. Any order that ignores tiling cannot decide the threshold.
-\end{remark}
-
-\begin{remark}[Why the finite-sample direction can differ]
-The finite-sample and asymptotic directions need not agree (in (i) the two-box
-expectation \emph{falls} while the threshold \emph{rises}), precisely because a
-two-box expectation is not the limiting rate. This is why Theorem~\ref{thm:neg}
-alone does not settle $D^{*}$, and why Proposition~\ref{prop:surr} works
-directly with the rates.
-\end{remark}
-
-\begin{remark}[What is true]
-Two ingredients of the earlier template \emph{are} correct: (i) for a function
-that is symmetric and \emph{jointly} convex (not merely componentwise),
-Schur-convexity follows \cite{MarshallOlkinArnold2011} --- but the waste fails the
-hypothesis (Lemma~\ref{lem:noconvex}); and (ii) the extremal distributions of
-fixed mean and bounded support under convex order are the degenerate law at
-$\mu$ (minimal) and a two-point law on $\{V_{\min},V_{\max}\}$ (maximal)
-\cite{MullerStoyan2002}. Item (ii) bounds the \emph{distribution}, not $D^{*}$.
-\end{remark}
-
-\section{Corrected convexity facts}\label{sec:convex}
-
-The template's step ``$W$ is convex, so convex order orders $\E[W]$'' fails
-because $W$ is not convex. What \emph{is} convex is the affine total-volume
-functional $v\mapsto\sum_i v_i$ and the fractional-volume lower bound
-$S/\Vt$; these are linear in $v$, so convex order can order their expectations,
-but neither is the Next-Fit waste. (The rounded bound $\lceil S/\Vt\rceil$ is
-\emph{not} convex --- e.g.\ $\lceil0.8\rceil=1$, $\lceil1.3\rceil=2$, but
-$\lceil1.05\rceil=2>3/2$ --- so it must not be used in a convex-order argument.)
-Consequently, monotonicity of $\E[W]$ in the convex order must be proved directly
-from the renewal structure (or refuted, as in Theorem~\ref{thm:neg} and
-Proposition~\ref{prop:surr}), not deduced from convexity.
-
-\section{Numerical evidence for the intuitive direction}\label{sec:num}
-
-Although the general convex-order claim fails, the \emph{sign} of the effect is
-often as intuition suggests for well-conditioned families. For the uniform family
-$V\sim U(\mu-a,\mu+a)$ (mean $\mu=0.25$, $\Vt=1$), Monte-Carlo estimation of the
-Next-Fit utilisation (driver, Part~6) gives
+We call $\etat$ and $\etas$ the \emph{trip rates} (truckloads per box) and write
 \[
-  \begin{array}{c|ccc}
-   a & 0.15 & 0.20 & 0.25\\\hline
-   u_t & 0.8603 & 0.8465 & 0.8371\\
-   D^{*}\ \text{(normalised, }u_s=1\text{)} & 6.16 & 5.52 & 5.14
-  \end{array}
+\Deta:=\etat-\etas\ \ge 0,\qquad \Delta h:=\bar h_{\mathrm s}-\bar h_{\mathrm t},\qquad
+B:=\Delta h+\etas\,(a_{\mathrm s}-a_{\mathrm t}).
 \]
-i.e.\ $D^{*}$ falls as spread rises. (Each entry uses $4\times10^5$ boxes with the
-seed fixed in the driver; the fourth digit is seed-dependent.) Here $D^{*}$ is
-reported in the normalised
-convention $1/(1/u_t-1)$ (the ratio $1/\Delta\eta$ with $\mu/\Vt=1$, $u_s=1$);
-it is a monotone transform of the physical threshold, so it is enough for the
-\emph{sign} of the effect. This is numerical evidence for this family only, not a
-theorem --- in contrast to Theorem~\ref{thm:neg} and Proposition~\ref{prop:surr},
-which are exact.
+The corresponding utilisations are $u_m=\mu/(C\,\eta_m)$.
 
-\begin{remark}[No zero-spread divergence; a tiling discontinuity]\label{rem:div}
-It is tempting to add that $D^{*}\to\infty$ as the spread shrinks to $0$ (since
-$\Delta\eta\to0$). For this family that is \emph{false}, for a structural reason.
-Write $V=1/4+aZ$ with $Z\sim U(-1,1)$. For every $0<a<1/20$ three boxes always
-fit and five never do, and four fit iff the four $Z$ values sum to $\le0$;
-therefore the entire Next-Fit decision sequence --- and the bin count --- is
-\emph{identical} for every positive $a$ in that range (driver: the same bin
-count at $a=0.01,0.001,10^{-5}$). Only at $a=0$ does the fourth box fit
-exactly, so the deterministic endpoint is a genuine discontinuity and no
-vanishing-gap limit to utilisation $1$ exists here.
+\begin{theorem}[Threshold]\label{thm:thr}
+Let $v>0$ and $D\ge0$. Almost surely, as $X\to\infty$,
+\[
+\frac{T_{\mathrm s}(X,D)-T_{\mathrm t}(X,D)}{X}\;\longrightarrow\;
+\varphi(D)=-\frac{7200\,D}{v}\,\Deta+B-a_{\mathrm t}\,\Deta .
+\]
+We say that stacking is asymptotically strictly faster when $\varphi(D)<0$. If $\Deta>0$, this holds
+exactly when $D>D^{*}$, where
+\begin{equation}\label{eq:dstar}
+D^{*}=\frac{v}{7200}\Bigl(\frac{B}{\Deta}-a_{\mathrm t}\Bigr).
+\end{equation}
+We call $D^{*}$ the \emph{formal threshold}: the algebraic root of $\varphi(D)=0$ when $\Deta>0$, which
+may be nonpositive. Assume $\Deta>0$: if $B<a_{\mathrm t}\Deta$ then $D^{*}<0$ and stacking is asymptotically strictly faster
+at every $D\ge0$; if $B=a_{\mathrm t}\Deta$ then $D^{*}=0$ and stacking is asymptotically strictly faster
+exactly when $D>0$; if $B>a_{\mathrm t}\Deta$ then $D^{*}>0$ is a genuine switch and at $D=D^{*}$ the
+limiting per-box difference is zero. If $\Deta=0$ the sign of $\varphi$ is the sign of $B$ at every
+distance.
+\end{theorem}
+
+\begin{proof}
+By Lemma~\ref{lem:rates} and the strong law, $T_m/X\to 7200\,\eta_m D/v+\bar h_m+a_m\eta_m$ almost surely.
+Subtract, and use $\etas a_{\mathrm s}-\etat a_{\mathrm t}=\etas(a_{\mathrm s}-a_{\mathrm t})-a_{\mathrm t}\Deta$.
+\end{proof}
+
+Formula~\eqref{eq:dstar} separates the two sides of the trade-off: the handling difference enters through
+$B=\Delta h+\etas(a_{\mathrm s}-a_{\mathrm t})$, which is the mean handling difference adjusted for
+unequal per-load overheads, and the packing side through $\Deta$. For fixed $B>0$ and $a_{\mathrm t}$ the
+threshold is strictly decreasing in $\Deta$: it is affine in $1/\Deta$, and proportional to $1/\Deta$ only
+when $a_{\mathrm t}=0$. A positive switch occurs exactly when $\Deta>0$ and $B>a_{\mathrm t}\Deta$,
+equivalently when $\Deta>0$ and $\Delta h>a_{\mathrm t}\etat-a_{\mathrm s}\etas$; if $\Deta=0$ there is
+no switch, and the sign of $\varphi$ is the sign of $B$.
+
+\section{Bounds for every distribution}
+
+\begin{proposition}\label{prop:bounds}
+For every $F$, $\Deta\le\mu/C$. If moreover $V_1\le w$ almost surely for some $0<w<C$, then
+\[
+\Deta\;\le\;\frac{\mu}{C}\cdot\frac{w}{C-w}.
+\]
+Consequently, when $\Deta>0$ and $B>0$,
+\[
+D^{*}\;\ge\;\frac{v}{7200}\Bigl(\frac{B\,C}{\mu}\cdot\max\Bigl\{1,\frac{C-w}{w}\Bigr\}-a_{\mathrm t}\Bigr)
+\]
+when $V_1\le w<C$ almost surely, and $D^{*}\ge\frac{v}{7200}\bigl(\frac{B\,C}{\mu}-a_{\mathrm t}\bigr)$
+when no such $w$ exists.
+\end{proposition}
+
+\begin{proof}
+Let $\ell_k$ be the final load of the $k$-th Next-Fit truck. The box that opened truck $k+1$ did not fit in
+truck $k$, so $\ell_k+\ell_{k+1}>C$ (the classical adjacent-pair argument for
+Next-Fit~\cite{Cof13}). Summing over disjoint pairs gives
+$V_1+\dots+V_X> C\lfloor N_{\mathrm t}(X)/2\rfloor$, hence $\etat\le 2\mu/C$, and with
+$\etas\ge\mu/C$ the first bound follows. If boxes are at most $w$, the same observation gives
+$\ell_k>C-w$ for every truck but the last, so $\etat\le\mu/(C-w)$ and
+$\Deta\le\mu/(C-w)-\mu/C$. When $\Deta>0$ and $B>0$, the bound on $D^{*}$ is~\eqref{eq:dstar}; the
+inversion uses both hypotheses.
+\end{proof}
+
+In words: tossing never needs more than twice the trips of a perfect packing, and when every box is small
+compared with the truck the gap $\Deta$ is at most $(\mu/C)\,w/(C-w)$. When also $B>0$ and $\Deta>0$ the
+displayed bound is a one-sided lower bound on $D^{*}$ that involves the handling parameters and $C/\mu$ as
+well as $C/w$; it does not by itself determine the order of the threshold, a negative lower bound gives
+no positive guaranteed distance below which tossing is preferable, and the bounds are not claimed to be
+attained.
+
+\section{Spread does not determine the direction}
+
+Recall that $F\cx G$ means $\E\,\phi(V_F)\le\E\,\phi(V_G)$ for every convex $\phi$ on an interval
+containing the supports of $F$ and $G$ (with $V_F,V_G$ having the laws $F,G$); the two distributions then
+have the same mean and $G$ is the more variable. The mean handling difference behaves as one would hope.
+
+\begin{proposition}\label{prop:num}
+Suppose $F\cx G$, with $h_{\mathrm s}-h_{\mathrm t}$ convex, concave or affine on an interval containing
+the supports of $F$ and $G$, and $\E|h_{\mathrm s}-h_{\mathrm t}|(V_F)<\infty$ and
+$\E|h_{\mathrm s}-h_{\mathrm t}|(V_G)<\infty$. If $h_{\mathrm s}-h_{\mathrm t}$ is
+convex then $\Delta h(F)\le\Delta h(G)$; if it is concave the inequality reverses; if it is affine, in
+particular if handling times do not depend on volume, $\Delta h(F)=\Delta h(G)$.
+\end{proposition}
+
+\begin{proof}
+$\Delta h=\E\,(h_{\mathrm s}-h_{\mathrm t})(V_1)$. The convex case is the definition of the convex order,
+the concave case applies it to $-(h_{\mathrm s}-h_{\mathrm t})$, and the affine case follows from either
+(or from $\E V_F=\E V_G$).
+\end{proof}
+
+Proposition~\ref{prop:num} orders only $\Delta h$. The term $\etas(a_{\mathrm s}-a_{\mathrm t})$ in $B$
+is a packing term, so when $a_{\mathrm s}\ne a_{\mathrm t}$ the constant $B$ is not ordered by the convex
+order in general: with $C=1$, $\delta_{3/5}\cx\half\delta_{2/5}+\half\delta_{4/5}$ lowers $\etas$ from
+$1$ to $3/4$, while $\delta_{1/2}\cx\frac34\delta_{2/5}+\frac14\delta_{4/5}$ raises $\etas$ from $1/2$
+to $5/8$.
+
+The gap $\Deta$, however, is not monotone under the convex order. Take $C=1$ and write $\delta_x$ for a
+unit mass at $x$.
+
+\begin{theorem}\label{thm:cx}
+Let
+\begin{align*}
+F_A&=\tfrac14\delta_{1/2}+\tfrac34\delta_{3/4}, & G_A&=\tfrac18\delta_{1/4}+\tfrac78\delta_{3/4},\\
+F_B&=\tfrac13\delta_{1/4}+\tfrac23\delta_{1/2}, & G_B&=\tfrac23\delta_{1/4}+\tfrac13\delta_{3/4}.
+\end{align*}
+Then $F_A\cx G_A$ and $F_B\cx G_B$, and the trip rates are as in Table~\ref{tab:rates}. In particular
+$\Deta(G_A)<\Deta(F_A)$ while $\Deta(G_B)>\Deta(F_B)$.
+\end{theorem}
+
+\begin{table}[ht]
+\centering
+\begin{tabular}{lccccc}
+\toprule
+ & mean & $\etat$ (Next-Fit) & $\etas$ (optimal) & $\Deta$ & $\Deta$ (decimal)\\
+\midrule
+$F_A$ & $11/16$ & $19/20$ & $7/8$ & $3/40$ & $0.0750$\\
+$G_A$ & $11/16$ & $3711/4232$ & $7/8$ & $1/529$ & $0.0019$\\
+\addlinespace
+$F_B$ & $5/12$ & $89/198$ & $5/12$ & $13/396$ & $0.0328$\\
+$G_B$ & $5/12$ & $83/177$ & $5/12$ & $37/708$ & $0.0523$\\
+\bottomrule
+\end{tabular}
+\caption{Exact trip rates for the two mean-preserving spreads of Theorem~\ref{thm:cx} ($C=1$).}
+\label{tab:rates}
+\end{table}
+
+\begin{proof}[Proof of Theorem~\ref{thm:cx}]
+\emph{Convex order.} $G_A$ is obtained from $F_A$, and $G_B$ from $F_B$, by replacing the mass at $\half$
+with equal masses at $\tfrac14$ and $\tfrac34$. For convex $\phi$,
+$\phi(\half)\le\half\phi(\tfrac14)+\half\phi(\tfrac34)$, so the expectation of $\phi$ does not decrease.
+
+\emph{Next-Fit rates.} Let $L_n$ be the load of the open truck after box $n$. For a distribution with
+finitely many sizes, $(L_n)$ is a finite Markov chain (the initial state $0$ is transient and is not
+listed below), and Next-Fit opens a truck at box $n+1$ exactly when $L_n+V_{n+1}>1$; the ergodic theorem
+for finite irreducible chains, applied to the pair chain $(L_n,V_{n+1})$, shows that $\etat$ is the
+stationary probability of that event. All four chains below are irreducible: every state is reachable
+from state $1$ by adding boxes of the supported sizes, and from each of the states
+$\tfrac14,\half,\tfrac34$ the chain reaches $1$ with positive probability in at most two steps (checked
+directly from the transitions below), so all states communicate.
+
+\smallskip\noindent
+$F_A$: the states are $\half,\tfrac34,1$. A box of size $\tfrac34$ always opens a truck, so
+$\pi(\tfrac34)=\tfrac34$. A box of size $\half$ joins the open truck only from state $\half$, giving
+$\pi(1)=\tfrac14\pi(\half)$ and $\pi(\half)=\tfrac14\bigl(\pi(\tfrac34)+\pi(1)\bigr)$. Hence
+$\pi(\half)=\tfrac15$, $\pi(1)=\tfrac1{20}$, and $\etat=1-\pi(1)=\tfrac{19}{20}$ (a box joins an open
+truck only on the transition $\half\to1$, so the opening frequency is $1-\pi(1)$).
+
+\smallskip\noindent
+$G_A$ and $G_B$: let the sizes be $\tfrac14$ with probability $a$ and $\tfrac34$ with probability $b=1-a$.
+The states are $\tfrac14,\half,\tfrac34,1$, with moves
+$\tfrac14\to\half$, $\half\to\tfrac34$, $\tfrac34\to1$ on a small box,
+$\tfrac14\to1$ on a large box, and otherwise a new truck. Solving the balance equations,
+\[
+\pi(1)=\frac{1}{(1+a)^2+b/a},\quad \pi(\tfrac14)=a\,\pi(1),\quad \pi(\half)=a^2\pi(1),\quad
+\pi(\tfrac34)=\Bigl(a+\frac ba\Bigr)\pi(1).
+\]
+A truck is opened from state $1$ always and from $\half$ or $\tfrac34$ on a large box, so
+\[
+\etat=\pi(1)\Bigl[1+b\Bigl(a^2+a+\frac ba\Bigr)\Bigr].
+\]
+For $a=\tfrac18$ this is $\tfrac{64}{529}\cdot\tfrac{3711}{512}=\tfrac{3711}{4232}$, and for $a=\tfrac23$
+it is $\tfrac{18}{59}\cdot\tfrac{83}{54}=\tfrac{83}{177}$. The corresponding stationary vectors
+$(\pi(\tfrac14),\pi(\half),\pi(\tfrac34),\pi(1))$ are $(8,1,456,64)/529$ and $(12,8,21,18)/59$.
+
+\smallskip\noindent
+$F_B$: sizes $\tfrac14$ (probability $\tfrac13$) and $\half$ (probability $\tfrac23$), states
+$\tfrac14,\half,\tfrac34,1$. The balance equations give
+$\pi=\bigl(\tfrac7{66},\tfrac{25}{66},\tfrac{13}{66},\tfrac{21}{66}\bigr)$. A truck is opened from state $1$
+always and from $\tfrac34$ on a box of size $\half$, so
+$\etat=\tfrac{21}{66}+\tfrac23\cdot\tfrac{13}{66}=\tfrac{89}{198}$.
+
+\emph{Optimal rates.} No truck holds two boxes of size $\tfrac34$, and in $F_A$ a box of size $\half$
+cannot join one either. Write $Q,H,L$ for the numbers of boxes of sizes $\tfrac14,\half,\tfrac34$; by the
+strong law, $Q/X$, $H/X$ and $L/X$ converge to the corresponding probabilities.
+In $F_A$ at least $L+\lceil H/2\rceil$ trucks are needed, and pairing the halves achieves this, so
+$\etas=\tfrac34+\tfrac18=\tfrac78$.
+In $G_A$ at least $L$ trucks are needed, and almost surely $Q\le L$ eventually, so placing each quarter
+with a $\tfrac34$-box achieves $L$ trucks and $\etas=\tfrac78$.
+In $F_B$ the volume inequality $C\,N_{\mathrm s}(X)\ge\sum_iV_i$ used in the proof of
+Lemma~\ref{lem:rates} gives $N_{\mathrm s}(X)\ge\half H+\tfrac14 Q$ (which is $\mu X+o(X)$
+by the strong law), and almost surely $H\ge\lceil Q/2\rceil$ eventually; using $\lfloor Q/2\rfloor$ loads
+$\{\half,\tfrac14,\tfrac14\}$, one extra load for the remaining quarter when $Q$ is odd, and then pairing
+the remaining halves uses $\half H+\tfrac14 Q+O(1)$ trucks, so $\etas=\mu=\tfrac5{12}$.
+In $G_B$ the same inequality gives
+$N_{\mathrm s}(X)\ge\sum_iV_i=\tfrac34 L+\tfrac14 Q$, so $\etas\ge\mu=\tfrac5{12}$, and almost surely
+$Q\ge L$ eventually; pairing each $\tfrac34$-box with a quarter and grouping the remaining quarters by
+fours uses $\tfrac34 L+\tfrac14 Q+O(1)$ trucks, so again $\etas=\mu=\tfrac5{12}$.
+Dually, in the configuration programme $\min\{\mathbf 1^{\top}x:Ax\ge p,\ x\ge0\}$ of the Reproducibility
+paragraph, the weight vectors $(\tfrac12,1)$, $(0,1)$, $(1/4,1/2)$, $(1/4,3/4)$ on the two sizes in
+increasing order are feasible dual solutions giving the lower bounds $\tfrac78,\tfrac78,\tfrac5{12}$,
+$\tfrac5{12}$ (equivalently, each truck carries dual weight at most $1$, which bounds $N_{\mathrm s}(X)$
+directly); the limiting pattern frequencies of the packings above form a feasible primal solution with
+the same objective, so the configuration-LP value equals $\etas$ in all four cases.
+\end{proof}
+
+\begin{corollary}\label{cor:dir}
+Within each of the two pairs of Theorem~\ref{thm:cx}, let $h_{\mathrm s}-h_{\mathrm t}$ be affine (for
+instance, handling times independent of volume or affine in it), and let $B>0$ for each pair. Then the
+formal threshold $D^{*}$ moves opposite to $\Deta$: it
+\emph{rises} from $F_A$ to $G_A$ and \emph{falls} from $F_B$ to $G_B$. Hence no statement of the form
+``$F\cx G$ implies $D^{*}(F)\le D^{*}(G)$'' about the formal threshold, or its reverse, can hold in
+general.
+\end{corollary}
+
+\begin{proof}
+In each pair the two distributions have the same mean, hence the same $\Delta h$
+(Proposition~\ref{prop:num}, affine case), and the same $\etas$ (Table~\ref{tab:rates}); therefore they
+have the same $B$, and both gaps are nonzero, so by~\eqref{eq:dstar} the formal threshold moves opposite to
+$\Deta$. The roots are positive when $B>a_{\mathrm t}\max\{\Deta(F),\Deta(G)\}$ within a pair. With
+$a_{\mathrm t}=0$ the ratios are $D^{*}(G_A)/D^{*}(F_A)=1587/40\approx 39.7$ and
+$D^{*}(G_B)/D^{*}(F_B)=767/1221\approx 0.63$.
+\end{proof}
+
+\begin{remark}[Why convexity arguments fail]\label{rem:waste}
+An argument of the form ``waste is convex in the sizes, so the convex order orders expected waste'' is not
+available, because the Next-Fit waste is not convex. Write the waste of a list $\sigma=(x_1,\dots,x_n)$ of
+volumes as $W(\sigma)=C\,\NF(\sigma)-\sum_i x_i$. Under Next-Fit with $C=1$ the waste of $(0.4,0.4)$ is $0.2$ and
+that of $(0.9,0.4)$ is $0.7$, but the midpoint $(0.65,0.4)$ has waste $0.95$: the waste can jump when the
+number of trucks changes. This disproves convexity of the finite-list waste function; it does not by
+itself disprove any monotonicity assertion for limiting expected waste. In both pairs the mass at $\half$
+is split equally between $\tfrac14$ and $\tfrac34$ (each half becomes a quarter or a three-quarter box,
+equally likely). In pair~$A$ the quarters fit beside the large boxes, unlike the halves they replace; in
+pair~$B$ the large boxes are often sent off alone.
 \end{remark}
 
-\section{Corrected exponential example}\label{sec:exp}
+\paragraph{Atomless examples.} The examples of Theorem~\ref{thm:cx} can be made atomless without changing
+any packing decision. Let $Z_1,Z_2,\dots$ be independent uniform on $[0.9,1]$, independent of the boxes,
+with the same law for all four distributions, and replace each volume $V_i$ by $Z_iV_i$. Every subset of
+boxes of total volume at most $1$ before scaling still has total volume at most $1$; every subset of
+total volume at least $5/4$ before scaling (the least infeasible volume for the four laws) still has
+total volume at least $0.9\cdot5/4>1$. Hence a subset fits in a truck before scaling if and only if it
+does afterwards, so the Next-Fit partitions, the optimal packings, both trip rates for all four laws and
+the gaps are unchanged. The scaled laws are atomless, $F_A\cx G_A$ and $F_B\cx G_B$ persist because
+$x\mapsto\E\,\phi(Zx)$ is convex for convex $\phi$, and the means stay equal within each pair; when
+$h_{\mathrm s}-h_{\mathrm t}$ is a positive constant and $a_{\mathrm s}=a_{\mathrm t}=0$, the scaled
+laws have the same $B>0$ and the zero-overhead threshold ratios of Corollary~\ref{cor:dir} are unchanged.
+Thus the non-monotonicity also occurs for continuous distributions.
 
-The earlier draft's renewal equation
-$E=\int_0^{\Vt}(x+E)\lambda e^{-\lambda x}\dd x$ is mis-set-up: it omits the
-closing condition and solves to
-\[
-  E=\frac{e^{\lambda \Vt}-1-\lambda \Vt}{\lambda}.
-\]
-This \emph{can exceed} $\Vt$ --- e.g.\ $\lambda=2$, $\Vt=1$ gives
-$E\approx2.19$ --- so it cannot universally be a bin volume; but it does not
-always exceed $\Vt$ (e.g.\ $\lambda=1$ gives $0.718$). The exact condition is
-\[
-  E>\Vt \iff \lambda\Vt > x^{*},
-\]
-where $x^{*}\approx1.2564312$ is the positive root of $e^{x}=1+2x$
-(equivalently, in terms of $\rho=\lambda\Vt/2$, $E>\Vt\iff\rho>\rho^{*}$ with
-$\rho^{*}=x^{*}/2\approx0.6282156$). In any case no ``$E=\Vt(1-e^{-\rho})$''
-follows. A correct
-renewal analysis of Next-Fit is available \cite{Coffman2013} and is not needed
-here.
+\section{A class on which the threshold is distribution-free}
 
-\section{Discussion and limitations}\label{sec:disc}
+Let $\mathcal S_C$ be the class of continuous (that is, atomless) distributions on $[C/3,\,2C/3]$ that are
+symmetric about $C/2$. It contains, for example, the uniform distributions on $(C/2-a,\,C/2+a)$ for
+$0<a\le C/6$, which are increasing in the convex order as $a$ grows (they are dilations about the common
+mean; see~\cite{MS,SS}).
+
+\begin{theorem}\label{thm:class}
+For every $F\in\mathcal S_C$ (with angles in radians),
+\[
+\etat(F)=\frac{2}{1+\cot\half}=\frac{2\sin\half}{\sin\half+\cos\half}\approx 0.70659,
+\qquad \etas(F)=\half ,
+\]
+so $\Deta(F)=\dfrac{2}{1+\cot\half}-\dfrac12\approx 0.20659$ for every member of the class. The
+Next-Fit utilisation is $(1+\cot\half)/4\approx 0.7076$; note that the utilisation, though close to
+$\etat(F)$, is a different quantity.
+\end{theorem}
+
+\begin{corollary}\label{cor:class}
+If $h_{\mathrm s}-h_{\mathrm t}$ is affine (for instance, if handling times are independent of volume or
+affine in it), $D^{*}(F)$ is the same for every
+$F\in\mathcal S_C$. In particular the threshold is constant along the uniform family above, although its
+members are strictly ordered by spread.
+\end{corollary}
+
+\begin{proof}
+By symmetry $\mu=C/2$ throughout $\mathcal S_C$, and by Theorem~\ref{thm:class} $\etas=\half$. If
+$h_{\mathrm s}-h_{\mathrm t}$ is affine or constant, then $\Delta h$ is determined by the mean $C/2$
+alone, the same for every $F\in\mathcal S_C$, so $B=\Delta h+\half(a_{\mathrm s}-a_{\mathrm t})$ and
+$\Deta$ are constant; now apply~\eqref{eq:dstar}.
+\end{proof}
+
+\begin{proof}[Proof of Theorem~\ref{thm:class}]
+\emph{Reduction to ranks.} Let $\Phi$ be the distribution function of $F$ and $U_i=\Phi(V_i)$, which are
+independent and uniform on $(0,1)$. By continuity and symmetry $\Phi(C-x)=1-\Phi(x)$ for all $x$. If
+$V_i+V_j\le C$ then $U_j=\Phi(V_j)\le\Phi(C-V_i)=1-U_i$. Conversely, if $U_i+U_j\le1$ and
+$V_j>C-V_i$, then $U_j=\Phi(V_j)\ge\Phi(C-V_i)=1-U_i$, so $U_i+U_j=1$, which has probability zero for
+distinct $i,j$. Hence, by a countable union over the pairs $(i,j)$, almost surely $V_i+V_j\le C$ if and
+only if $U_i+U_j\le1$ for all $i\ne j$. Three
+boxes fit in a truck only if all equal $C/3$, which has probability zero. So every truck holds one or two boxes, and the whole Next-Fit packing is a function of
+$(U_i)$ alone. This already shows that $\etat$ is the same for all $F\in\mathcal S_C$.
+
+\emph{The chain of first boxes.} Let $W_k\in(0,1)$ be the $U$-value of the first box in truck $k$; the
+index of this box is a stopping time for the input sequence, so, given the past, the next box is uniform
+on $(0,1)$ and independent of it. Given $W_k=w$, the next box fits with probability $1-w$; the truck then
+leaves with two boxes and $W_{k+1}$ is a fresh uniform variable. Otherwise the next box, uniform on
+$(1-w,1)$, becomes $W_{k+1}$. So $(W_k)$ is a Markov chain with transition density
+\[
+\kappa(w,y)=(1-w)+\mathbf 1\{y>1-w\},\qquad w,y\in(0,1).
+\]
+Since $\kappa(w,y)\ge\half$ for all $w$ and all $y\in(\half,1)$, the chain satisfies Doeblin's condition;
+it has a unique stationary density $g$ and obeys the law of large numbers (from any starting
+law)~\cite{MT}. Stationarity reads
+\begin{equation}\label{eq:stat}
+g(y)=q+\int_{1-y}^{1}g(w)\,dw,\qquad q:=\int_0^1 g(w)(1-w)\,dw ,
+\end{equation}
+where $q$ is the stationary probability that a truck leaves with two boxes. The right side of
+\eqref{eq:stat} is continuous, so any stationary density equals it almost everywhere; replacing $g$ by
+this continuous version, the right side is $C^1$ and \eqref{eq:stat} gives $g'(y)=g(1-y)$ everywhere,
+hence $g''=-g$. Writing
+$g(y)=\alpha\cos(y-\half)+\beta\sin(y-\half)$, the condition $g'(y)=g(1-y)$ forces
+$\alpha=\beta$; the normalisation $\int_0^1g=2\alpha\sin\half=1$ gives
+\[
+g(y)=\frac{\cos(y-\half)+\sin(y-\half)}{2\sin\half},\qquad
+g(0)=\frac{\cos\half-\sin\half}{2\sin\half}=\frac{\cot\half-1}{2}\approx 0.41524 .
+\]
+This $g$ is positive on $[0,1]$, since $\cos(y-\half)+\sin(y-\half)=\sqrt2\sin(y+\frac{\pi}{4}-\half)>0$
+there, and it satisfies~\eqref{eq:stat}: integrating $g'(w)=g(1-w)$ gives
+$\int_{1-y}^1 g(w)\,dw=g(y)-g(0)$ for all $y\in[0,1]$, and $g(0)=\int_0^1(1-w)g(w)\,dw=q$ by
+substituting $u=1-w$ and integrating by parts,
+$\int_0^1 u\,g'(u)\,du=[u\,g(u)]_0^1-\int_0^1 g(u)\,du=g(1)-1=(\cot\half-1)/2$. Since the stationary
+density is unique under Doeblin's condition, this identifies $g$.
+Now let $I_k$ indicate that truck $k$ leaves with two boxes. Given the history $\mathcal F_k$ up to the
+first box of truck $k$, $\E[I_k\mid\mathcal F_k]=1-W_k$. The bounded martingale differences
+$I_k-(1-W_k)$ average to zero almost surely, and the chain law of large numbers gives
+$\frac1n\sum_{k=1}^n(1-W_k)\to\int_0^1(1-w)g(w)\,dw=q$. Hence the first $n$ completed trucks contain
+$n(1+q)+o(n)$ boxes almost surely; inverting, and allowing one terminal partial truck, gives
+$\etat=1/(1+q)=2/(1+\cot\half)$.
+
+\emph{Optimal packing.} At most two boxes fit, so $N_{\mathrm s}(X)\ge X/2$. For the upper bound, call a
+box \emph{large} if $U_i>\half$ and \emph{small} otherwise, and put $\alpha_i=U_i-\half$ for large boxes
+and $\beta_j=\half-U_j$ for small ones; a large box $i$ and a small box $j$ fit together when
+$\alpha_i\le\beta_j$.
+Let $\widehat\Phi_X$ be the empirical distribution function of $U_1,\dots,U_X$. By the
+Dvoretzky--Kiefer--Wolfowitz inequality~\cite{Mas},
+$\P(\sup_{u\in[0,1]}|\widehat\Phi_X(u)-u|>\varepsilon_X)\le 2e^{-2X\varepsilon_X^2}$; with
+$\varepsilon_X=\sqrt{\log X/X}$ this is $2X^{-2}$, which is summable, so by the Borel--Cantelli lemma
+almost surely $|\widehat\Phi_X(u)-u|\le\varepsilon_X$ for all $u\in[0,1]$ and all large $X$. For
+$t\in[0,\half]$,
+\[
+\#\{i:\alpha_i\le t\}=X\bigl(\widehat\Phi_X(\half+t)-\widehat\Phi_X(\half)\bigr),\qquad
+\#\{j:\beta_j\le t\}=X\bigl(\widehat\Phi_X(\half)-\widehat\Phi_X((\half-t)^{-})\bigr),
+\]
+where the left limit differs from $\widehat\Phi_X(\half-t)$ by at most one atom of $\widehat\Phi_X$. Hence
+the two counts differ by at most $4X\varepsilon_X+1\le m_X:=\lceil 4\sqrt{X\log X}\,\rceil+1$ for
+every $t$ simultaneously; in particular $|N_L-N_S|\le m_X$, where $N_L,N_S$ are the numbers of large
+and small boxes. Sort the $\alpha$'s and $\beta$'s increasingly. For every $k$ with $1\le k\le N_L$ and
+$k+m_X\le N_S$, pairing $\alpha_{(k)}$ with $\beta_{(k+m_X)}$ is feasible: if
+$\alpha_{(k)}>\beta_{(k+m_X)}=:t$, then
+$\#\{\alpha\le t\}\le k-1$ while $\#\{\beta\le t\}\ge k+m_X$, contradicting the count bound. Hence at most
+$3m_X$ boxes remain unpaired, and these may be packed singly, so
+$N_{\mathrm s}(X)\le X/2+O(m_X)=X/2+O(\sqrt{X\log X})$ and $\etas=\half$.
+\end{proof}
+
+\begin{remark}[A discontinuity at the degenerate endpoint]\label{rem:endpoint}
+If every box has volume exactly $C/2$, both policies use $\lceil X/2\rceil$ trucks, so $\Deta=0$ and,
+when $B>0$, tossing is asymptotically better at every distance (Theorem~\ref{thm:thr}).
+Theorem~\ref{thm:class} shows that any continuous symmetric perturbation supported in $[C/3,2C/3]$,
+however small, moves $\Deta$ to about $0.2066$: the gap $\Deta$ is discontinuous at $\delta_{C/2}$ in
+the weak topology, while $D^{*}$ is undefined when $\Deta=0$.
+\end{remark}
+
+\section{Limitations and open questions}
 
 \begin{itemize}
-\item The exact threshold (Theorem~\ref{thm:thr}) and its direction
-(Proposition~\ref{prop:dir}) are correct and useful: $D^{*}=c/\Delta\eta$, so
-operators should track tossing utilisation, and $D^{*}$ \emph{decreases} as
-tossing degrades.
-\item The convex-order template does \emph{not} yield a monotone $D^{*}$
-(Theorem~\ref{thm:neg}, Proposition~\ref{prop:surr}); any claimed monotonicity
-must be established for a specific distributional family (e.g.\ \S\ref{sec:num})
-or via a tiling-aware statistic, not convex order alone.
-\item Volume-independent handling is strong; if handling depends on volume, the
-policy comparison changes qualitatively.
-\item The model uses asymptotic utilisations. The ceiling correction to
-$N_m(X)/X$ relative to $S_X/(X u_m\Vt)$ is $O(1/X)$, but the \emph{stochastic}
-deviation of $N_m(X)/X$ from $\eta_m$ is generally of order $X^{-1/2}$, not
-$X^{-1}$ (driver, Part~8: the standard deviation of $N/n$ halves when $n$ is
-quadrupled). Both vanish relative to the $O(1)$ threshold terms, so the leading
-threshold is unaffected, but the $O(1/X)$ phrase applies only to the rounding
-term.
+\item The model is one-dimensional: a box is its volume. Real loads are constrained by shape, weight and
+unloading order, and Next-Fit is only a stylised model of loading without planning. Box volumes are
+i.i.d.; stacking is offline optimal packing with full knowledge of all $X$ boxes (so $\etas$ is an
+idealised lower envelope), and $h_{\mathrm s}$ does not depend on the packing chosen. The bounds of
+Proposition~\ref{prop:bounds} are one-sided and are used only under $\Deta>0$ and $B>0$.
+\item The comparison of policies concerns limiting per-box times; no general finite-sample accuracy
+guarantee or convergence-rate analysis is supplied here (the proof of Theorem~\ref{thm:class} does give
+an almost-sure error $O(\sqrt{X\log X})$ for $N_{\mathrm s}(X)$ in its class, i.e.\ $O(\sqrt{\log X/X})$
+for the rate $N_{\mathrm s}(X)/X$). The rates of Theorem~\ref{thm:cx} are almost-sure limits, not
+finite-$X$ identities, and Theorem~\ref{thm:class} uses symmetry and atomlessness as well as the middle
+third.
+\item The Next-Fit analysis of Theorem~\ref{thm:class} relies on boxes being between a third and two
+thirds of a truck; its optimal-rate half, $\etas=\half$ (a matching argument for atomless laws symmetric
+about $C/2$), does not need this restriction. For symmetric families centred elsewhere, such as uniform
+sizes about $C/4$, the behaviour of $\Deta$ is not settled here.
+\item The counterexamples of Theorem~\ref{thm:cx} are atomic, on the lattice $\{1/4,1/2,3/4\}$, and
+rely on a lattice feasibility structure; the scaling $V_i\mapsto Z_iV_i$ of Section~4 turns them into
+atomless examples with the same trip rates and gaps (and the same zero-overhead threshold ratios when
+$h_{\mathrm s}-h_{\mathrm t}$ is a positive constant and $a_{\mathrm s}=a_{\mathrm t}=0$).
+\item Theorem~\ref{thm:cx} leaves open whether some other variability order, one that accounts for how
+sizes combine, makes $\Deta$ monotone.
+\item The statements about $D^{*}$ in Corollaries~\ref{cor:dir} and~\ref{cor:class} use the hypothesis
+that $h_{\mathrm s}-h_{\mathrm t}$ is affine and (for Corollary~\ref{cor:dir}) $B>0$; without affine
+handling $B$ need not be constant across the compared distributions.
 \end{itemize}
 
-\section*{Declarations}
+\paragraph{Reproducibility.} The accompanying script \texttt{verify\_bin\_packing.py} (the script
+prints the interpreter and library versions --- Python~3.12, NumPy~2.4.3 and SciPy~1.17.1 in the run
+reported here --- and whether assertions are enabled; run without \texttt{-O}) checks in exact rational
+arithmetic the Next-Fit rates in Table~\ref{tab:rates} and
+the stationary vectors of the four load chains printed in the proof of Theorem~\ref{thm:cx}. It compares
+the proved optimal rates with the value of the configuration LP --- for a discrete law with proportions
+$p$ and feasible patterns as the columns of a matrix $A$, the covering programme
+$\min\{\mathbf 1^{\top}x:Ax\ge p,\ x\ge0\}$ --- computed exactly by dual vertex enumeration for these
+two-size laws (its exact LP routine handles two-size laws only, and the script never packs boxes) and
+cross-checked by a floating-point linear programme (objective values agree to $10^{-9}$; the observed
+differences are at most $5.6\cdot10^{-17}$); the identification of that value with $\etas$ is supplied by
+the dual weights and constructions in the proof of Theorem~\ref{thm:cx} (dual weights $(1/2,1)$, $(0,1)$,
+$(1/4,1/2)$, $(1/4,3/4)$ on the sizes in increasing order give the four printed $\etas$). The script
+verifies the two convex-order relations by the put-function test at the support points (equal means and
+$\E[(t-V)_+]\le\E[(t-W)_+]$ for every $t$ in the union of the supports) and checks the means; it asserts
+the gaps and their quotients, which equal the threshold ratios of Corollary~\ref{cor:dir} when
+$a_{\mathrm t}=0$ and the common $B$ is positive. It evaluates the closed-form decimals $q$, $\etat$,
+$\Deta$ (tolerance $5\cdot10^{-6}$) and the utilisation (tolerance $5\cdot10^{-5}$) but does not
+independently establish the closed forms, the stationary density, \eqref{eq:stat}, or the optimal rate
+$\half$ of Theorem~\ref{thm:class} (it never simulates optimal packing); nor does it check
+Lemma~\ref{lem:rates}, Theorem~\ref{thm:thr}, Propositions~\ref{prop:bounds} and~\ref{prop:num}, the
+general-$a$ closed forms, irreducibility, the $\etas$ examples after Proposition~\ref{prop:num}, the
+waste numbers of Remark~\ref{rem:waste}, the atomless scaling, Corollary~\ref{cor:class},
+Remark~\ref{rem:endpoint}, the convex ordering of the atomless scaled laws or of the uniform family,
+the decimals $39.7$ and $0.63$, or the continuous chain of Theorem~\ref{thm:class}. The constant of
+Theorem~\ref{thm:class} is corroborated by a simulation of Next-Fit on raw volumes for three members of
+$\mathcal S_C$ ($2\cdot10^6$ boxes each, seed 3, absolute tolerance $10^{-3}$ and five times the
+batch-means standard error); the observed deviations are below $2.8\cdot10^{-4}$ with batch-means
+standard errors about $2.7\cdot10^{-4}$, and the script prints the interpreter and library versions and
+whether assertions are enabled. All numbered results are proved in the text; the script is a
+corroboration of the numbers only.
 
-\paragraph{Use of AI.} The author acknowledges the use of a large-language-model
-assistant (Grok~4, xAI, December 2025) in preparing an earlier draft. All
-mathematical content is the author's; the earlier draft's convexity and
-monotonicity claims were found to be false on independent audit and are corrected
-here. The present revision was also prepared with large-language-model assistance
-under the author's direction, and independently audited by two separate
-systems (one of which caught a reversed sign in an earlier revision of this
-note, corrected here) --- see the reproduction package.
+\paragraph{Use of AI.} A large-language-model AI assistant was used to write the Lean proofs and the Python checking scripts, to run the prior-art searches, the numerical checks and the verification battery, and to draft this paper. The Lean proofs mentioned in the preceding sentence belong to the wider project: no numbered result of this paper has a Lean formalisation. The research idea, the choice of problem and the direction of the work were the author's, and the assistant worked under the author's direction throughout. The author reviewed the paper, checked each numbered statement against its informal counterpart by hand, and takes responsibility for all content. Every formalised statement is checked by the Lean kernel; where a numbered result has no Lean formalisation, the paper says so in its verification section. No numbered result of this paper is stated in Lean or checked by the Lean kernel: none has a Lean formalisation, and each rests on its prose proof, on a checked machine computation (the accompanying script), or on both; the Reproducibility paragraph in Section~6 says which.
 
-\section*{Appendix A: Reproduction}
-The program \texttt{code/verify\_binpacking.py} regenerates every numeral here
-and \emph{asserts every claimed sign} (so a reversed direction fails loudly):
-the exact threshold algebra and overhead coefficient (Part~1), the direction
-(Part~2), the convexity counterexample and false characterisation (Part~3), the
-two exact finite-sample convex-order counterexamples (Part~4), the exact
-Next-Fit rates and the both-ways threshold computation under the fixed-$u_s$
-surrogate (Part~5), the uniform-family numerics and the tiling-discontinuity
-invariance (Part~6), the exponential solution and its range (Part~7), and the
-$O(1/X)$-versus-$\Theta(X^{-1/2})$ finite-$X$ check (Part~8). Its saved output is
-\texttt{code/verify\_output.txt}. Appendix~\ref{app:lean} ships the Lean
-development.
-
-\section*{Appendix B: Lean development}
-\label{app:lean}
-The exact \emph{threshold} algebra and the overhead identity are kernel-checked in
-Lean~4 (Mathlib). The development proves: the threshold characterisation
-$\phi(D)<0\iff D>D^{*}$ for $\phi(D)=-kD\,\Delta\eta+b$ (\texttt{threshold\_iff});
-antitonicity of $c/\Delta\eta$ in $\Delta\eta$ (\texttt{dstar\_antitone});
-positivity of $D^{*}$ when the numerator is positive (\texttt{dstar\_pos}); the
-overhead identity $\eta_s a_s-\eta_t a_t=(\mu/V)(a_s/u_s-a_t/u_t)$
-(\texttt{overhead\_identity}); that $D^{*}=b/(k\Delta\eta)$ is the zero of
-$\phi$ (\texttt{phi\_zero}); and that $\phi$ is strictly decreasing
-(\texttt{phi\_strictAnti}). The gate \texttt{lean/gate.sh} requires a clean
-build, no \texttt{sorry}/\texttt{admit}/\texttt{axiom}/\texttt{native\_decide},
-only the standard axioms, and a minimum audited-theorem count; it prints
-\texttt{PASS (N theorems, standard axioms only)}. The probabilistic and
-convex-order results are \emph{not} formalised.
-
-The complete reproduction package --- manuscript source, driver and its saved
-output, the Lean development, and the independent audit reports --- is available
-at \url{https://github.com/jpbald93/stochastic-bin-packing-travel-costs}.
-
-\begin{thebibliography}{9}
-\bibitem{Angelopoulos2023} S.~Angelopoulos, C.~D\"urr, S.~Jin, S.~Kamali, and
-M.~Renault, \emph{Online bin packing with predictions}, J.\ ACM \textbf{70}
-(2023), 1--34.
-\bibitem{Coffman2013} E.~G. Coffman Jr., J.~Csirik, G.~Galambos, S.~Martello,
-and D.~Vigo, \emph{Bin packing approximation algorithms}, in Handbook of
-Combinatorial Optimization, Springer (2013), 455--531.
-\bibitem{MarshallOlkinArnold2011} A.~W. Marshall, I.~Olkin, and B.~C. Arnold,
-\emph{Inequalities: Theory of Majorization and Its Applications}, 2nd ed.,
-Springer (2011).
-\bibitem{MullerStoyan2002} A.~M\"uller and D.~Stoyan, \emph{Comparison Methods
-for Stochastic Models and Risks}, Wiley (2002).
-\bibitem{RheeTalagrand1993} W.~T. Rhee and M.~Talagrand, \emph{Optimal bin
-packing with items of random sizes}, Math.\ Oper.\ Res.\ \textbf{18} (1993),
-438--452.
-\bibitem{Ross2019} S.~M. Ross, \emph{Introduction to Probability Models}, 12th
-ed., Academic Press (2019).
-\bibitem{ShakedShanthikumar2007} M.~Shaked and J.~G. Shanthikumar, \emph{Stochastic
-Orders}, Springer (2007).
-\bibitem{Smith2018} J.~Q. Smith, \emph{Algorithm selection: A survey}, ACM
-Comput.\ Surv.\ \textbf{51} (2018), 1--36.
+\begin{thebibliography}{10}\small
+\bibitem{Cof13} E.~G. Coffman~Jr., J.~Csirik, G.~Galambos, S.~Martello and D.~Vigo, Bin packing
+approximation algorithms: survey and classification, in \emph{Handbook of Combinatorial Optimization},
+Springer, 2013, pp.~455--531.
+\bibitem{CSHY} E.~G. Coffman~Jr., K.~So, M.~Hofri and A.~C. Yao, A stochastic model of bin-packing,
+\emph{Inform. and Control} 44 (1980), 105--115.
+\bibitem{Hof} M.~Hofri, A probabilistic analysis of the next-fit bin packing algorithm,
+\emph{J. Algorithms} 5 (1984), 547--556.
+\bibitem{Kar} N.~Karmarkar, Probabilistic analysis of some bin-packing problems, in \emph{Proc. 23rd
+IEEE Symp. Foundations of Computer Science}, 1982, pp.~107--111.
+\bibitem{Kin} J.~F.~C. Kingman, Subadditive ergodic theory, \emph{Ann. Probab.} 1 (1973), 883--909.
+\bibitem{Lue} G.~S. Lueker, An average-case analysis of bin packing with uniformly distributed item
+sizes, Technical Report 181, Dept. of Information and Computer Science, University of California, Irvine,
+1982.
+\bibitem{Mas} P.~Massart, The tight constant in the Dvoretzky--Kiefer--Wolfowitz inequality,
+\emph{Ann. Probab.} 18 (1990), 1269--1283.
+\bibitem{MT} S.~P. Meyn and R.~L. Tweedie, \emph{Markov Chains and Stochastic Stability}, 2nd ed.,
+Cambridge University Press, 2009.
+\bibitem{MS} A.~M\"uller and D.~Stoyan, \emph{Comparison Methods for Stochastic Models and Risks},
+Wiley, 2002.
+\bibitem{SS} M.~Shaked and J.~G. Shanthikumar, \emph{Stochastic Orders}, Springer, 2007.
 \end{thebibliography}
 
 \end{document}

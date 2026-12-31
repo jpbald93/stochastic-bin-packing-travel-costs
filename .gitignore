@@ -1,5 +1,5 @@
 # Lean build artifacts (source-only repo; regenerate with lake exe cache get + lake build)
-lean/.lake/
+**/.lake/
 **/*.olean
 **/*.ilean
 **/*.trace

@@ -1,0 +1,433 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{booktabs}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{xurl}
+\hypersetup{colorlinks=true,linkcolor=blue,citecolor=blue,urlcolor=blue}
+\usepackage[htt]{hyphenat}
+\hyphenation{}
+\sloppy
+
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\E}{\mathbb{E}}
+\newcommand{\cv}{\mathrm{cv}}
+\newcommand{\dd}{\,\mathrm{d}}
+\newcommand{\Vt}{V_{\text{truck}}}
+
+\title{\bf Stochastic Bin Packing with Travel Costs:\\
+The Exact Policy Threshold and Why Convex-Order Monotonicity Fails}
+\author{Josh Bald\\ \small Independent Researcher\\ \small jpbald93@gmail.com}
+\date{September 2026 \quad (v3, corrected)}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A moving company loading a truck chooses between \emph{stacking} (high
+utilisation, high handling time) and \emph{tossing} (lower utilisation, lower
+handling time); the better policy depends on the travel distance $D$ through a
+critical threshold $D^{*}$. We give the \emph{exact} asymptotic threshold for
+i.i.d.\ box volumes and clarify the model's overhead coefficient. We then examine
+the natural conjecture that $D^{*}$ is monotone in box-size variability. We show
+that $D^{*}=c/\Delta\eta$ is \emph{antitone} in the trip-rate gap $\Delta\eta$
+(so $D^{*}$ falls whenever tossing utilisation falls), which fixes the direction
+of the effect. However, we prove that the stronger convex-order statement used
+in an earlier draft is \emph{false}: there are pairs $F\le_{\cv}G$ of equal-mean
+distributions for which $D^{*}$ moves \emph{both} ways --- we give exact
+finite-sample counterexamples and an exact computation under an explicit
+fixed-stacking-utilisation surrogate. The obstruction is that convex order
+controls the spread of a distribution but not its \emph{tileability}, and the
+waste function is not convex. The contribution is a correct threshold formula
+together with a certified negative result delimiting the convex-order template.
+The threshold algebra and the overhead identity are kernel-checked in Lean~4
+(Appendix~\ref{app:lean}); the probabilistic and convex-order statements are
+established by exact rational computation, not formalised.
+\end{abstract}
+
+\section{Introduction}
+
+\paragraph{The mover problem.} A moving company loads $X$ boxes of random volume
+$V_1,\dots,V_X$ into a truck of capacity $\Vt$, over a one-way distance $D$. Two
+policies are available: \emph{stacking} ($s$), which achieves high utilisation
+$u_s$ but costs more handling time $h_s$ per box, and \emph{tossing} ($t$), which
+is faster to handle ($h_t<h_s$) but packs less efficiently ($u_t<u_s$). Which
+policy minimises total time depends on $D$: long trips reward fewer trips
+(stacking), short trips reward fast handling (tossing). The switch point is a
+critical distance $D^{*}$.
+
+\paragraph{What this note does.} We give the exact asymptotic threshold
+(Theorem~\ref{thm:thr}) and settle how $D^{*}$ responds to box-size variability.
+An earlier draft proposed a convex-order ``template'' concluding that $D^{*}$
+\emph{increases} with the coefficient of variation. That conclusion is wrong in
+two ways: (i) its direction is reversed --- the correct effect is that $D^{*}$
+\emph{decreases} when tossing utilisation decreases (Proposition~\ref{prop:dir});
+and (ii) the underlying convex-order monotonicity is not merely unproven but
+\emph{false} (Theorem~\ref{thm:neg} and Proposition~\ref{prop:surr}). We give
+exact counterexamples in both directions and explain why: the waste function is
+not convex (\S\ref{sec:convex}), and its expectation is not monotone in the
+convex order because different equal-mean distributions ``tile'' a truck very
+differently.
+
+\paragraph{Related work.} Probabilistic bin packing is surveyed in
+\cite{Coffman2013}; the $\Theta(\sqrt n)$ expected waste of optimal packing is due
+to \cite{RheeTalagrand1993}. Renewal-reward analyses of Next-Fit underlie our
+utilisation discussion \cite{Coffman2013,Ross2019}. Convex order and variability
+orders are treated in \cite{MullerStoyan2002,ShakedShanthikumar2007}; majorisation
+and Schur-convexity in \cite{MarshallOlkinArnold2011}. Algorithm selection by
+instance features is surveyed in \cite{Smith2018}; learning-augmented packing in
+\cite{Angelopoulos2023}.
+
+\section{Model}
+
+Boxes $V_1,V_2,\dots$ are i.i.d.\ from $F$ with mean $\mu$, finite variance, and
+support in $[V_{\min},V_{\max}]$, $\Vt>V_{\max}$ (so every box fits alone).
+Utilisations satisfy $0<u_t<u_s<1$; handling times $h_s>h_t>0$ and overheads
+$a_s,a_t\ge0$ are \emph{volume-independent} (this last assumption is
+load-bearing). Let $S_X=\sum_{i\le X}V_i$ and
+\[
+  N_m(X)=\Bigl\lceil \frac{S_X}{u_m \Vt}\Bigr\rceil,
+  \qquad
+  T_m(X,D)=\frac{2N_m(X)-1}{v/3600}\,D + X h_m + N_m(X)\,a_m ,
+\]
+where $v$ is the average speed (km/h) and $v/3600$ converts to km/s. Tossing
+corresponds to Next-Fit packing; stacking to near-optimal packing.
+
+\section{The exact asymptotic threshold}
+
+\begin{theorem}[Asymptotic threshold rule]\label{thm:thr}
+Let $\eta_m := \mu/(u_m \Vt)$ and $\Delta\eta := \eta_t-\eta_s>0$. Then, almost
+surely as $X\to\infty$,
+\[
+  \frac{T_s(X,D)-T_t(X,D)}{X} \longrightarrow \phi(D)
+   = -\frac{7200\,D}{v}\,\Delta\eta
+     + \Delta h + \frac{\mu}{\Vt}\Bigl(\frac{a_s}{u_s}-\frac{a_t}{u_t}\Bigr),
+\]
+with $\Delta h := h_s-h_t$. Hence stacking is \emph{strictly} asymptotically
+better iff $\phi(D)<0$; the critical distance is
+\[
+  D^{*} = \frac{v}{7200}\cdot
+    \frac{\Delta h + \frac{\mu}{\Vt}\bigl(\frac{a_s}{u_s}-\frac{a_t}{u_t}\bigr)}{\Delta\eta}.
+\]
+\end{theorem}
+\begin{proof}
+By the strong law, $S_X/X\to\mu$ a.s., so $N_m(X)/X\to\mu/(u_m\Vt)
+=\eta_m$ and $(2N_m(X)-1)/X\to2\eta_m$. Dividing $T_m$ by $X$ and taking limits
+gives $T_m/X\to 7200\,\eta_m D/v + h_m + \eta_m a_m$; subtracting the two
+policies and using $\eta_s a_s-\eta_t a_t = (\mu/\Vt)(a_s/u_s-a_t/u_t)$
+yields $\phi$. Solving $\phi(D)=0$ gives $D^{*}$.
+\end{proof}
+
+\begin{remark}[Ties and the physical domain]\label{rem:tie}
+At $\phi(D)=0$ the two policies have equal limiting rate, so ``strictly
+asymptotically better'' is the correct reading. Also $D^{*}$ is a genuine
+positive threshold only when the numerator
+$\Delta h+\frac{\mu}{\Vt}(a_s/u_s-a_t/u_t)>0$; otherwise one policy dominates at
+all $D\ge0$.
+\end{remark}
+
+\begin{remark}[Overhead coefficient]\label{rem:adj}
+Because $\eta_m=\mu/(u_m\Vt)$, the overhead term is
+$\eta_s a_s-\eta_t a_t=(\mu/\Vt)(a_s/u_s-a_t/u_t)$ --- note the \emph{division}
+by $u_m$. An earlier draft wrote this as ``$u_s a_s-u_t a_t$,'' which is
+inconsistent with $\eta_m a_m$; the correct coefficient is $a_s/u_s-a_t/u_t$.
+(The identity $\eta_sa_s-\eta_t a_t=(\mu/\Vt)(a_s/u_s-a_t/u_t)$ is kernel-checked,
+Appendix~\ref{app:lean}.)
+\end{remark}
+
+\section{Monotonicity in the trip-rate gap}
+
+\begin{proposition}[Direction]\label{prop:dir}
+Write $D^{*}=c/\Delta\eta$ with $c=\frac{v}{7200}\bigl(\Delta h+
+\frac{\mu}{\Vt}(a_s/u_s-a_t/u_t)\bigr)$. If $c>0$ then $D^{*}$ is strictly
+\emph{decreasing} in $\Delta\eta$: for $0<\Delta\eta_F\le\Delta\eta_G$,
+$D^{*}(G)\le D^{*}(F)$. Since
+$\Delta\eta=(\mu/\Vt)(1/u_t-1/u_s)$ is increasing in $1/u_t$, $D^{*}$
+\emph{falls} with any change that lowers tossing utilisation $u_t$
+(holding all other parameters fixed).
+\end{proposition}
+\begin{proof}
+$c/\Delta\eta$ is antitone on $\Delta\eta>0$. (When overheads are present, $c$
+itself depends on $u_t$ through $\mu a_t/(\Vt u_t)$; the full expression is
+$D^{*}=\frac{v}{7200}\cdot\frac{\Delta h+\frac{\mu}{\Vt}(a_s/u_s-a_t/u_t)}{\frac{\mu}{\Vt}(u_t^{-1}-u_s^{-1})}$,
+which is \emph{increasing} in $u_t$ on the positive-numerator region --- so it
+falls exactly when $u_t$ falls, as claimed. The driver checks this exactly.)
+\end{proof}
+
+\begin{remark}
+This corrects the direction of the earlier draft, whose own proof concluded
+$\Delta\eta(G)\ge\Delta\eta(F)$ and then (inconsistently) that $D^{*}(F)\le D^{*}(G)$.
+Combining $\Delta\eta(G)\ge\Delta\eta(F)$ with $D^{*}=c/\Delta\eta$ gives
+$D^{*}(G)\le D^{*}(F)$: the threshold \emph{decreases}. Intuition agrees:
+variability wastes more under tossing, so stacking is preferred at \emph{shorter}
+distances.
+\end{remark}
+
+\section{The convex-order template fails}\label{sec:fail}
+
+The natural next step is to relate variability to $\Delta\eta$ via the
+\emph{convex order}: if $F\le_{\cv}G$ (equal means, $G$ ``more variable''), does
+$u_t$ decrease, hence $\Delta\eta$ increase, hence $D^{*}$ decrease? The earlier
+draft asserted this via a chain of convexity and Schur-convexity lemmas. Those
+lemmas are false.
+
+\begin{lemma}[Waste is not convex; corrected]\label{lem:noconvex}
+For fixed volumes, the waste $W(v)=\Vt N(v)-\sum_i v_i$ under Next-Fit is
+\emph{not} jointly convex (nor is the optimal waste). The characterisation
+``$N=\min\{m:\sum_{i\le k}v_i\le m\Vt\ \forall k\}$'' is false: for
+$\Vt=1$ and $v=(0.6,0.6,0.6)$, Next-Fit uses $3$ bins but the constraints admit
+$m=2$.
+\end{lemma}
+\begin{proof}[Counterexample to convexity]
+With $\Vt=1$, $W(0.4,0.4)=\tfrac15$ and $W(0.9,0.4)=\tfrac7{10}$, but the
+midpoint $(0.65,0.4)$ has $W=\tfrac{19}{20}>\tfrac12(\tfrac15+\tfrac7{10})=\tfrac9{20}$,
+violating the midpoint inequality for convexity. (Exact; the same holds for
+First-Fit, Best-Fit and optimal packing --- the waste jumps \emph{up} across a bin
+boundary, and convex functions cannot jump up.)
+\end{proof}
+
+\begin{theorem}[Finite-sample convex-order monotonicity is false]\label{thm:neg}
+There exist equal-mean distributions $F\le_{\cv}G$ for which the expected
+two-box Next-Fit waste $\E[W]$ \emph{decreases}, and others for which it
+\emph{increases}.
+\end{theorem}
+\begin{proof}[Exact counterexamples]
+\emph{(Decrease.)} Let $F=\delta_{3/5}$ and
+$G_1=\tfrac12\delta_{2/5}+\tfrac12\delta_{4/5}$ (both mean $3/5$, and $F$ is the
+point mass at the mean of $G_1$, so $F\le_{\cv}G_1$ by Jensen). For two
+independent boxes, $\E_F[W]=4/5$ but $\E_{G_1}[W]=11/20<4/5$: the waste
+\emph{falls} under the convex-order increase.
+\emph{(Increase.)} Let $F=\delta_{1/2}$ and
+$G_2=\tfrac12\delta_{3/10}+\tfrac12\delta_{7/10}$ (both mean $1/2$, again
+$F\le_{\cv}G_2$). Then $\E_F[W]=0$ but $\E_{G_2}[W]=1/4$: here the waste
+\emph{rises}. (All values exact; verified in the driver.)
+\end{proof}
+
+The finite-sample functional is not the quantity that governs the threshold,
+however: $D^{*}$ depends on the asymptotic trip rates $\eta_m$, not on a
+two-box expectation. The following makes the asymptotics explicit under an
+idealised surrogate in which the stacking utilisation $u_s$ is held fixed and
+the tossing utilisation $u_t$ is the exact Next-Fit utilisation of the
+distribution. Under this explicitly stated surrogate, $D^{*}$ also moves both
+ways.
+
+\begin{proposition}[Asymptotic $D^{*}$ is not monotone in convex order]\label{prop:surr}
+Fix $u_s=\tfrac9{10}$, $\Vt=1$, $a_s=a_t=0$, $v/7200=\Delta h=1$, so that
+$D^{*}=1/\Delta\eta$ with $\Delta\eta=\mu\,(1/u_t-1/u_s)$ and $u_t$ the exact
+asymptotic Next-Fit utilisation.
+\begin{enumerate}
+\item[(i)] For $F=\delta_{3/5}\le_{\cv}G_1=\tfrac12\delta_{2/5}+\tfrac12\delta_{4/5}$:
+$u_t(F)=3/5$, $u_t(G_1)=18/25$, and $D^{*}$ \emph{increases} from $3$ to $6$.
+\item[(ii)] For $F=\delta_{2/5}\le_{\cv}G_3=\tfrac12\delta_{1/10}+\tfrac12\delta_{7/10}$
+(a different pair from Theorem~\ref{thm:neg}'s $G_2$, with a different mean):
+$u_t(F)=4/5$, $u_t(G_3)=3548/4475$, and $D^{*}$ \emph{decreases} from $18$ to
+$15966/959\approx16.65$.
+\end{enumerate}
+Hence convex-order variability alone cannot determine the direction of $D^{*}$.
+\end{proposition}
+\begin{proof}
+The convex order holds in each case because $F$ is the point mass at the mean of
+the other distribution (Jensen). The Next-Fit utilisations are exact asymptotic
+rates obtained from the finite load-state Markov chain of Next-Fit (the driver
+computes them in rational arithmetic); e.g.\ for $G_1$ the states $2/5,4/5$ have
+stationary probabilities $1/3,2/3$, giving $\eta_t=5/6$ and $u_t=\mu/(\eta_t\Vt)=18/25$,
+and $\Delta\eta$ follows by substitution. All four utilisations are $<u_s=9/10$,
+so the surrogate is admissible. Numerically, (i): $3\to6$; (ii): $18\to16.649$.
+\end{proof}
+
+\begin{remark}[Why --- tileability]
+Convex order controls the \emph{spread} of a distribution but not its
+\emph{tileability}. In (i) the spread-out $G_1$ tiles \emph{better} than the
+atom $\delta_{3/5}$: two $0.4$-boxes share a bin whereas two $0.6$-boxes cannot,
+so $u_t$ \emph{rises} and the threshold rises. In (ii) the spread of $G_3$
+instead pushes many bins to the awkward $0.1/0.7$ split, lowering $u_t$ and the
+threshold. Any order that ignores tiling cannot decide the threshold.
+\end{remark}
+
+\begin{remark}[Why the finite-sample direction can differ]
+The finite-sample and asymptotic directions need not agree (in (i) the two-box
+expectation \emph{falls} while the threshold \emph{rises}), precisely because a
+two-box expectation is not the limiting rate. This is why Theorem~\ref{thm:neg}
+alone does not settle $D^{*}$, and why Proposition~\ref{prop:surr} works
+directly with the rates.
+\end{remark}
+
+\begin{remark}[What is true]
+Two ingredients of the earlier template \emph{are} correct: (i) for a function
+that is symmetric and \emph{jointly} convex (not merely componentwise),
+Schur-convexity follows \cite{MarshallOlkinArnold2011} --- but the waste fails the
+hypothesis (Lemma~\ref{lem:noconvex}); and (ii) the extremal distributions of
+fixed mean and bounded support under convex order are the degenerate law at
+$\mu$ (minimal) and a two-point law on $\{V_{\min},V_{\max}\}$ (maximal)
+\cite{MullerStoyan2002}. Item (ii) bounds the \emph{distribution}, not $D^{*}$.
+\end{remark}
+
+\section{Corrected convexity facts}\label{sec:convex}
+
+The template's step ``$W$ is convex, so convex order orders $\E[W]$'' fails
+because $W$ is not convex. What \emph{is} convex is the affine total-volume
+functional $v\mapsto\sum_i v_i$ and the fractional-volume lower bound
+$S/\Vt$; these are linear in $v$, so convex order can order their expectations,
+but neither is the Next-Fit waste. (The rounded bound $\lceil S/\Vt\rceil$ is
+\emph{not} convex --- e.g.\ $\lceil0.8\rceil=1$, $\lceil1.3\rceil=2$, but
+$\lceil1.05\rceil=2>3/2$ --- so it must not be used in a convex-order argument.)
+Consequently, monotonicity of $\E[W]$ in the convex order must be proved directly
+from the renewal structure (or refuted, as in Theorem~\ref{thm:neg} and
+Proposition~\ref{prop:surr}), not deduced from convexity.
+
+\section{Numerical evidence for the intuitive direction}\label{sec:num}
+
+Although the general convex-order claim fails, the \emph{sign} of the effect is
+often as intuition suggests for well-conditioned families. For the uniform family
+$V\sim U(\mu-a,\mu+a)$ (mean $\mu=0.25$, $\Vt=1$), Monte-Carlo estimation of the
+Next-Fit utilisation (driver, Part~6) gives
+\[
+  \begin{array}{c|ccc}
+   a & 0.15 & 0.20 & 0.25\\\hline
+   u_t & 0.8603 & 0.8465 & 0.8371\\
+   D^{*}\ \text{(normalised, }u_s=1\text{)} & 6.16 & 5.52 & 5.14
+  \end{array}
+\]
+i.e.\ $D^{*}$ falls as spread rises. (Each entry uses $4\times10^5$ boxes with the
+seed fixed in the driver; the fourth digit is seed-dependent.) Here $D^{*}$ is
+reported in the normalised
+convention $1/(1/u_t-1)$ (the ratio $1/\Delta\eta$ with $\mu/\Vt=1$, $u_s=1$);
+it is a monotone transform of the physical threshold, so it is enough for the
+\emph{sign} of the effect. This is numerical evidence for this family only, not a
+theorem --- in contrast to Theorem~\ref{thm:neg} and Proposition~\ref{prop:surr},
+which are exact.
+
+\begin{remark}[No zero-spread divergence; a tiling discontinuity]\label{rem:div}
+It is tempting to add that $D^{*}\to\infty$ as the spread shrinks to $0$ (since
+$\Delta\eta\to0$). For this family that is \emph{false}, for a structural reason.
+Write $V=1/4+aZ$ with $Z\sim U(-1,1)$. For every $0<a<1/20$ three boxes always
+fit and five never do, and four fit iff the four $Z$ values sum to $\le0$;
+therefore the entire Next-Fit decision sequence --- and the bin count --- is
+\emph{identical} for every positive $a$ in that range (driver: the same bin
+count at $a=0.01,0.001,10^{-5}$). Only at $a=0$ does the fourth box fit
+exactly, so the deterministic endpoint is a genuine discontinuity and no
+vanishing-gap limit to utilisation $1$ exists here.
+\end{remark}
+
+\section{Corrected exponential example}\label{sec:exp}
+
+The earlier draft's renewal equation
+$E=\int_0^{\Vt}(x+E)\lambda e^{-\lambda x}\dd x$ is mis-set-up: it omits the
+closing condition and solves to
+\[
+  E=\frac{e^{\lambda \Vt}-1-\lambda \Vt}{\lambda}.
+\]
+This \emph{can exceed} $\Vt$ --- e.g.\ $\lambda=2$, $\Vt=1$ gives
+$E\approx2.19$ --- so it cannot universally be a bin volume; but it does not
+always exceed $\Vt$ (e.g.\ $\lambda=1$ gives $0.718$). The exact condition is
+\[
+  E>\Vt \iff \lambda\Vt > x^{*},
+\]
+where $x^{*}\approx1.2564312$ is the positive root of $e^{x}=1+2x$
+(equivalently, in terms of $\rho=\lambda\Vt/2$, $E>\Vt\iff\rho>\rho^{*}$ with
+$\rho^{*}=x^{*}/2\approx0.6282156$). In any case no ``$E=\Vt(1-e^{-\rho})$''
+follows. A correct
+renewal analysis of Next-Fit is available \cite{Coffman2013} and is not needed
+here.
+
+\section{Discussion and limitations}\label{sec:disc}
+
+\begin{itemize}
+\item The exact threshold (Theorem~\ref{thm:thr}) and its direction
+(Proposition~\ref{prop:dir}) are correct and useful: $D^{*}=c/\Delta\eta$, so
+operators should track tossing utilisation, and $D^{*}$ \emph{decreases} as
+tossing degrades.
+\item The convex-order template does \emph{not} yield a monotone $D^{*}$
+(Theorem~\ref{thm:neg}, Proposition~\ref{prop:surr}); any claimed monotonicity
+must be established for a specific distributional family (e.g.\ \S\ref{sec:num})
+or via a tiling-aware statistic, not convex order alone.
+\item Volume-independent handling is strong; if handling depends on volume, the
+policy comparison changes qualitatively.
+\item The model uses asymptotic utilisations. The ceiling correction to
+$N_m(X)/X$ relative to $S_X/(X u_m\Vt)$ is $O(1/X)$, but the \emph{stochastic}
+deviation of $N_m(X)/X$ from $\eta_m$ is generally of order $X^{-1/2}$, not
+$X^{-1}$ (driver, Part~8: the standard deviation of $N/n$ halves when $n$ is
+quadrupled). Both vanish relative to the $O(1)$ threshold terms, so the leading
+threshold is unaffected, but the $O(1/X)$ phrase applies only to the rounding
+term.
+\end{itemize}
+
+\section*{Declarations}
+
+\paragraph{Use of AI.} The author acknowledges the use of a large-language-model
+assistant (Grok~4, xAI, December 2025) in preparing an earlier draft. All
+mathematical content is the author's; the earlier draft's convexity and
+monotonicity claims were found to be false on independent audit and are corrected
+here. The present revision was also prepared with large-language-model assistance
+under the author's direction, and independently audited by two separate
+systems (one of which caught a reversed sign in an earlier revision of this
+note, corrected here) --- see the reproduction package.
+
+\section*{Appendix A: Reproduction}
+The program \texttt{code/verify\_binpacking.py} regenerates every numeral here
+and \emph{asserts every claimed sign} (so a reversed direction fails loudly):
+the exact threshold algebra and overhead coefficient (Part~1), the direction
+(Part~2), the convexity counterexample and false characterisation (Part~3), the
+two exact finite-sample convex-order counterexamples (Part~4), the exact
+Next-Fit rates and the both-ways threshold computation under the fixed-$u_s$
+surrogate (Part~5), the uniform-family numerics and the tiling-discontinuity
+invariance (Part~6), the exponential solution and its range (Part~7), and the
+$O(1/X)$-versus-$\Theta(X^{-1/2})$ finite-$X$ check (Part~8). Its saved output is
+\texttt{code/verify\_output.txt}. Appendix~\ref{app:lean} ships the Lean
+development.
+
+\section*{Appendix B: Lean development}
+\label{app:lean}
+The exact \emph{threshold} algebra and the overhead identity are kernel-checked in
+Lean~4 (Mathlib). The development proves: the threshold characterisation
+$\phi(D)<0\iff D>D^{*}$ for $\phi(D)=-kD\,\Delta\eta+b$ (\texttt{threshold\_iff});
+antitonicity of $c/\Delta\eta$ in $\Delta\eta$ (\texttt{dstar\_antitone});
+positivity of $D^{*}$ when the numerator is positive (\texttt{dstar\_pos}); the
+overhead identity $\eta_s a_s-\eta_t a_t=(\mu/V)(a_s/u_s-a_t/u_t)$
+(\texttt{overhead\_identity}); that $D^{*}=b/(k\Delta\eta)$ is the zero of
+$\phi$ (\texttt{phi\_zero}); and that $\phi$ is strictly decreasing
+(\texttt{phi\_strictAnti}). The gate \texttt{lean/gate.sh} requires a clean
+build, no \texttt{sorry}/\texttt{admit}/\texttt{axiom}/\texttt{native\_decide},
+only the standard axioms, and a minimum audited-theorem count; it prints
+\texttt{PASS (N theorems, standard axioms only)}. The probabilistic and
+convex-order results are \emph{not} formalised.
+
+The complete reproduction package --- manuscript source, driver and its saved
+output, the Lean development, and the independent audit reports --- is available
+at \url{https://github.com/jpbald93/stochastic-bin-packing-travel-costs}.
+
+\begin{thebibliography}{9}
+\bibitem{Angelopoulos2023} S.~Angelopoulos, C.~D\"urr, S.~Jin, S.~Kamali, and
+M.~Renault, \emph{Online bin packing with predictions}, J.\ ACM \textbf{70}
+(2023), 1--34.
+\bibitem{Coffman2013} E.~G. Coffman Jr., J.~Csirik, G.~Galambos, S.~Martello,
+and D.~Vigo, \emph{Bin packing approximation algorithms}, in Handbook of
+Combinatorial Optimization, Springer (2013), 455--531.
+\bibitem{MarshallOlkinArnold2011} A.~W. Marshall, I.~Olkin, and B.~C. Arnold,
+\emph{Inequalities: Theory of Majorization and Its Applications}, 2nd ed.,
+Springer (2011).
+\bibitem{MullerStoyan2002} A.~M\"uller and D.~Stoyan, \emph{Comparison Methods
+for Stochastic Models and Risks}, Wiley (2002).
+\bibitem{RheeTalagrand1993} W.~T. Rhee and M.~Talagrand, \emph{Optimal bin
+packing with items of random sizes}, Math.\ Oper.\ Res.\ \textbf{18} (1993),
+438--452.
+\bibitem{Ross2019} S.~M. Ross, \emph{Introduction to Probability Models}, 12th
+ed., Academic Press (2019).
+\bibitem{ShakedShanthikumar2007} M.~Shaked and J.~G. Shanthikumar, \emph{Stochastic
+Orders}, Springer (2007).
+\bibitem{Smith2018} J.~Q. Smith, \emph{Algorithm selection: A survey}, ACM
+Comput.\ Surv.\ \textbf{51} (2018), 1--36.
+\end{thebibliography}
+
+\end{document}
